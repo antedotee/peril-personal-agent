@@ -23,6 +23,8 @@ export interface MessageRow {
   subject: string;
   at: string;
   labels: string[];
+  /** The start of the body, when Gmail sent one. Outside text. */
+  preview?: string;
 }
 
 export interface MailApi {
@@ -33,6 +35,11 @@ export interface MailApi {
   createLabel(name: string): Promise<{ id: string; name: string }>;
   headers(messageId: string): Promise<Array<{ name: string; value: string }>>;
   send(to: string, subject: string, body: string): Promise<void>;
+}
+
+function previewOf(m: Record<string, unknown>): { preview?: string } {
+  const body = (m.preview as { body?: unknown } | undefined)?.body;
+  return typeof body === "string" && body ? { preview: body.replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').slice(0, 600) } : {};
 }
 
 export function composioMail(opts: { transport: ComposioTransport; userId: string }): MailApi {
@@ -53,6 +60,7 @@ export function composioMail(opts: { transport: ComposioTransport; userId: strin
         subject: String(m.subject ?? ""),
         at: String(m.messageTimestamp ?? ""),
         labels: Array.isArray(m.labelIds) ? m.labelIds.map(String) : [],
+        ...previewOf(m),
       }));
       const next = typeof data.nextPageToken === "string" && data.nextPageToken ? data.nextPageToken : undefined;
       return { rows: rows.filter((r) => r.id), ...(next ? { next } : {}) };

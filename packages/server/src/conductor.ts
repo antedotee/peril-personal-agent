@@ -51,6 +51,12 @@ export interface ConductorDeps {
   headsUps?: { sync: (now: Date) => Promise<void>; due: (now: Date) => string[]; nextDue: (now: Date) => Date | undefined };
   /** Counts of email that arrived without waking Kiro since the last brief, by Gmail tab. Reading them starts a new count. */
   takeSkippedMail?: () => string;
+  /** Lines worked out in code for the morning brief: what is due, who is waiting, what is pending. */
+  briefingNotes?: (now: Date) => Promise<string>;
+  /** Lines for the nightly memory review: how check-ins and approvals went. */
+  nightlyNotes?: (now: Date) => string;
+  /** Counts Peril's own texts and whether Kartik answers them. */
+  checkins?: { sent: (now: Date) => void; replied: (now: Date) => void };
   /** Turns a voice memo into text, when whisper is installed. */
   transcribe?: (path: string) => Promise<string | undefined>;
   now?: () => Date;
@@ -160,6 +166,7 @@ export class Conductor {
     await this.deps.holds.hold("human", HUMAN_LINGER);
     audit.append({ kind: "inbound", conversationKey: OWNER_KEY, principal: "owner", detail: { kind: event.kind } });
     store.clearOpenLoops();
+    this.deps.checkins?.replied(this.now());
     switch (event.kind) {
       case "tapback":
         return this.onTapback(event.emoji, event.targetId);
@@ -207,6 +214,8 @@ export class Conductor {
 
   private async afterVerdict(approval: Approval, approved: boolean): Promise<void> {
     this.deps.audit.append({ kind: "approval", conversationKey: approval.conversationKey, principal: "owner", detail: { token: approval.token, status: approval.status, summary: approval.summary } });
+    // Feedback is memory: the nightly review reads what Kartik approved and turned down.
+    this.deps.memory.appendJournal(`${approved ? "Kartik approved" : "Kartik turned down"}: ${approval.summary}`, this.now());
     if (!approved) {
       this.note(approval.conversationKey, `Owner declined: ${approval.summary}. Do not do it.`);
       return;
@@ -391,6 +400,7 @@ export class Conductor {
     }
     await this.text(text);
     audit.append({ kind: "outbound", conversationKey: OWNER_KEY, principal: "owner", detail: { chars: text.length, proactive } });
+    if (proactive === "initiative") this.deps.checkins?.sent(now);
   }
 
   private async authNotice(): Promise<void> {
@@ -549,7 +559,9 @@ export class Conductor {
       this.deps.store.clearTaint(OWNER_KEY);
     }
     const skipped = entry.name === "briefing" ? this.deps.takeSkippedMail?.() : undefined;
-    const extra = entry.name === "briefing" ? `\nRead the day with calendar_agenda and count mail with mail_search.${skipped ? ` [mail that came in without a ping since the last brief: ${skipped}]` : ""}` : "";
+    let extra = entry.name === "briefing" ? `\nRead the day with calendar_agenda and count mail with mail_search.${skipped ? ` [mail that came in without a ping since the last brief: ${skipped}]` : ""}` : "";
+    if (entry.name === "briefing" && this.deps.briefingNotes) extra += await this.deps.briefingNotes(this.now()).catch((e: unknown) => (this.logError("briefing notes", e), ""));
+    if (entry.name === "nightly" && this.deps.nightlyNotes) extra += this.deps.nightlyNotes(this.now());
     await this.turn({ key: OWNER_KEY, kind: "chat", text: `[scheduled: ${entry.name ?? entry.id}] ${prompt}${extra}`, ownerTurn: false, proactive: "initiative" });
   }
 

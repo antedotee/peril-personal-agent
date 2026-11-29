@@ -1,0 +1,375 @@
+/**
+ * Kartik's ledger: subscriptions, bills, renewals, deadlines, bookings and dates worth
+ * remembering, each with an amount and a due day when known. Kiro fills it from mail
+ * (`money_scan` finds the candidates in code) and from what Kartik says. Reminders come
+ * from plain code in the morning brief, so a due date costs no extra model call.
+ */
+import { Database } from "bun:sqlite";
+import { randomBytes } from "node:crypto";
+import { Type } from "typebox";
+import { defineTool, textResult, wrapUntrusted, type RegisteredTool } from "@peril/core";
+import type { MailApi, MessageRow } from "@peril/tools-mcp";
+
+export const LEDGER_KINDS = ["subscription", "bill", "renewal", "deadline", "booking", "order", "occasion"] as const;
+export type LedgerKind = (typeof LEDGER_KINDS)[number];
+export const EVERY = ["week", "month", "quarter", "year"] as const;
+export type Every = (typeof EVERY)[number];
+export type LedgerStatus = "open" | "done" | "dismissed";
+
+export interface LedgerItem {
+  id: string;
+  kind: LedgerKind;
+  title: string;
+  merchant: string;
+  amount?: number;
+  currency?: string;
+  /** Local calendar day, YYYY-MM-DD. */
+  due?: string;
+  every?: Every;
+  status: LedgerStatus;
+  source: string;
+  note?: string;
+  updatedAt: string;
+}
+
+/** Days before the due day that the brief starts mentioning an item. */
+const LEAD_DAYS: Readonly<Record<LedgerKind, number>> = { subscription: 3, renewal: 5, bill: 3, deadline: 3, booking: 1, order: 1, occasion: 7 };
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+function dayIn(tz: string, d: Date): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+}
+
+function addEvery(day: string, every: Every): string {
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
+  const months = every === "month" ? 1 : every === "quarter" ? 3 : every === "year" ? 12 : 0;
+  const base = new Date(Date.UTC(y, m - 1 + months, every === "week" ? d + 7 : d));
+  // 31 Jan + 1 month lands on 3 Mar in UTC arithmetic; clamp to the month's last day instead.
+  if (months && base.getUTCDate() !== d) base.setUTCDate(0);
+  return base.toISOString().slice(0, 10);
+}
+
+function daysBetween(from: string, to: string): number {
+  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
+}
+
+export function money(amount: number | undefined, currency: string | undefined): string {
+  if (amount === undefined) return "";
+  const c = (currency ?? "INR").toUpperCase();
+  const n = amount.toLocaleString("en-IN", { maximumFractionDigits: 2 });
+  return c === "INR" ? `₹${n}` : c === "USD" ? `$${n}` : `${n} ${c}`;
+}
+
+function shortDay(day: string): string {
+  const d = new Date(`${day}T00:00:00Z`);
+  return d.toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" });
+}
+
+export class LedgerStore {
+  private readonly db: Database;
+  constructor(opts: { path: string; now?: () => Date }) {
+    this.now = opts.now ?? (() => new Date());
+    this.db = new Database(opts.path);
+    this.db.exec("PRAGMA busy_timeout = 5000");
+    this.db.exec(`CREATE TABLE IF NOT EXISTS ledger (
+      id TEXT PRIMARY KEY, kind TEXT NOT NULL, title TEXT NOT NULL, merchant TEXT NOT NULL, amount REAL, currency TEXT,
+      due TEXT, every TEXT, status TEXT NOT NULL, source TEXT NOT NULL, note TEXT, updated_at TEXT NOT NULL, reminded TEXT)`);
+  }
+  private readonly now: () => Date;
+
+  private row(r: Record<string, unknown>): LedgerItem {
+    return {
+      id: String(r.id),
+      kind: r.kind as LedgerKind,
+      title: String(r.title),
+      merchant: String(r.merchant),
+      ...(r.amount !== null && r.amount !== undefined ? { amount: Number(r.amount) } : {}),
+      ...(r.currency ? { currency: String(r.currency) } : {}),
+      ...(r.due ? { due: String(r.due) } : {}),
+      ...(r.every ? { every: r.every as Every } : {}),
+      status: r.status as LedgerStatus,
+      source: String(r.source),
+      ...(r.note ? { note: String(r.note) } : {}),
+      updatedAt: String(r.updated_at),
+    };
+  }
+
+  get(id: string): LedgerItem | undefined {
+    const r = this.db.query("SELECT * FROM ledger WHERE id = ?").get(id) as Record<string, unknown> | null;
+    return r ? this.row(r) : undefined;
+  }
+
+  list(opts: { status?: LedgerStatus | "any"; kind?: LedgerKind } = {}): LedgerItem[] {
+    const rows = this.db.query("SELECT * FROM ledger ORDER BY COALESCE(due, '9999') , title").all() as Array<Record<string, unknown>>;
+    return rows.map((r) => this.row(r)).filter((i) => (opts.status === "any" ? true : i.status === (opts.status ?? "open")) && (!opts.kind || i.kind === opts.kind));
+  }
+
+  /**
+   * One open row per thing: the same kind and merchant (and, for one-off items, the same due
+   * day) updates the row instead of adding a second copy that later disagrees with it.
+   */
+  upsert(input: Omit<LedgerItem, "id" | "status" | "updatedAt">): { item: LedgerItem; created: boolean } {
+    const merchant = input.merchant.trim() || input.title.trim();
+    const recurring = Boolean(input.every) || input.kind === "subscription" || input.kind === "occasion";
+    const existing = this.list().find(
+      (i) => i.kind === input.kind && i.merchant.toLowerCase() === merchant.toLowerCase() && (recurring ? i.title.toLowerCase() === input.title.trim().toLowerCase() : i.due === input.due),
+    );
+    const at = this.now().toISOString();
+    if (existing) {
+      this.db
+        .query("UPDATE ledger SET title = ?, amount = ?, currency = ?, due = ?, every = ?, source = ?, note = ?, updated_at = ?, reminded = CASE WHEN due IS ? THEN reminded ELSE NULL END WHERE id = ?")
+        .run(input.title.trim(), input.amount ?? existing.amount ?? null, input.currency ?? existing.currency ?? null, input.due ?? existing.due ?? null, input.every ?? existing.every ?? null, input.source, input.note ?? existing.note ?? null, at, input.due ?? existing.due ?? null, existing.id);
+      return { item: this.get(existing.id)!, created: false };
+    }
+    const id = `L${randomBytes(3).toString("hex")}`;
+    this.db
+      .query("INSERT INTO ledger (id, kind, title, merchant, amount, currency, due, every, status, source, note, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?, ?)")
+      .run(id, input.kind, input.title.trim(), merchant, input.amount ?? null, input.currency ?? null, input.due ?? null, input.every ?? null, input.source, input.note ?? null, at);
+    return { item: this.get(id)!, created: true };
+  }
+
+  update(id: string, patch: { status?: LedgerStatus; due?: string; amount?: number; note?: string }): LedgerItem | undefined {
+    const item = this.get(id);
+    if (!item) return undefined;
+    // Paying a recurring item moves it to its next due day instead of closing it.
+    if (patch.status === "done" && item.every && item.due && !patch.due) patch = { ...patch, status: "open", due: addEvery(item.due, item.every) };
+    this.db
+      .query("UPDATE ledger SET status = ?, due = ?, amount = ?, note = ?, updated_at = ?, reminded = CASE WHEN due IS ? THEN reminded ELSE NULL END WHERE id = ?")
+      .run(patch.status ?? item.status, patch.due ?? item.due ?? null, patch.amount ?? item.amount ?? null, patch.note ?? item.note ?? null, this.now().toISOString(), patch.due ?? item.due ?? null, id);
+    return this.get(id);
+  }
+
+  /**
+   * What the morning brief should mention today: open items due within their lead time,
+   * once per due day. A recurring item whose day has passed rolls to its next day first.
+   */
+  dueSoon(tz: string, now: Date = this.now()): string[] {
+    const today = dayIn(tz, now);
+    const lines: string[] = [];
+    for (const item of this.list()) {
+      if (!item.due) continue;
+      let due = item.due;
+      if (item.every) {
+        while (daysBetween(today, due) < 0) due = addEvery(due, item.every);
+        if (due !== item.due) this.db.query("UPDATE ledger SET due = ?, reminded = NULL WHERE id = ?").run(due, item.id);
+      }
+      const left = daysBetween(today, due);
+      if (left < 0 || left > LEAD_DAYS[item.kind]) continue;
+      const reminded = (this.db.query("SELECT reminded FROM ledger WHERE id = ?").get(item.id) as { reminded: string | null } | null)?.reminded;
+      if (reminded === due) continue;
+      this.db.query("UPDATE ledger SET reminded = ? WHERE id = ?").run(due, item.id);
+      const when = left === 0 ? "today" : left === 1 ? "tomorrow" : `${shortDay(due)} (${left} days)`;
+      const amount = money(item.amount, item.currency);
+      lines.push(`${item.id} ${item.kind}: ${item.title}${amount ? ` ${amount}` : ""}, ${item.kind === "subscription" || item.kind === "renewal" ? "renews" : item.kind === "occasion" ? "on" : "due"} ${when}${item.note ? ` (${item.note})` : ""}`);
+    }
+    return lines;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Finding money mail in code
+// ---------------------------------------------------------------------------
+
+export const MONEY_QUERY =
+  'subject:(receipt OR invoice OR bill OR renewal OR renew OR renews OR subscription OR "payment due" OR "due date" OR "auto-debit" OR autopay OR mandate OR "order confirmed" OR "booking confirmed" OR "e-ticket" OR "trial ends" OR expiring OR expires OR premium OR membership) -category:promotions';
+
+const AMOUNT = /(₹|rs\.?|inr|us\$|\$|usd|€|eur)\s?([0-9]{1,3}(?:,[0-9]{2,3})*(?:\.[0-9]{1,2})?|[0-9]+(?:\.[0-9]{1,2})?)/gi;
+const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const DUE_WORDS = /(due|renew\w*|expir\w*|valid (?:till|until)|ends?|trial ends|next (?:billing|payment|charge)|debited on|auto-?debit on|charged on|check-?in|departure|on)\W{1,3}/i;
+
+function currencyOf(sym: string): string {
+  const s = sym.toLowerCase().replace(/\.$/, "");
+  return s === "₹" || s === "rs" || s === "inr" ? "INR" : s === "€" || s === "eur" ? "EUR" : "USD";
+}
+
+export function amountsIn(text: string): Array<{ amount: number; currency: string }> {
+  const out: Array<{ amount: number; currency: string }> = [];
+  for (const m of text.matchAll(AMOUNT)) {
+    const amount = Number(m[2]!.replace(/,/g, ""));
+    if (Number.isFinite(amount) && amount > 0) out.push({ amount, currency: currencyOf(m[1]!) });
+  }
+  return out;
+}
+
+/** Dates written after words like "due", "renews" or "expires", as YYYY-MM-DD. */
+export function datesIn(text: string, year: number): string[] {
+  const out = new Set<string>();
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const push = (y: number, m: number, d: number) => {
+    if (m >= 1 && m <= 12 && d >= 1 && d <= 31) out.add(`${y}-${pad(m)}-${pad(d)}`);
+  };
+  const re = new RegExp(`${DUE_WORDS.source}(?:(\\d{4})-(\\d{2})-(\\d{2})|(\\d{1,2})[\\/.-](\\d{1,2})[\\/.-](\\d{2,4})|(\\d{1,2})(?:st|nd|rd|th)? (${MONTHS.join("|")})[a-z]*,? ?(\\d{4})?|(${MONTHS.join("|")})[a-z]* (\\d{1,2})(?:st|nd|rd|th)?,? ?(\\d{4})?)`, "gi");
+  for (const m of text.matchAll(re)) {
+    if (m[2]) push(Number(m[2]), Number(m[3]), Number(m[4]));
+    else if (m[5]) push(m[7]!.length === 2 ? 2000 + Number(m[7]) : Number(m[7]), Number(m[6]), Number(m[5]));
+    else if (m[8]) push(m[10] ? Number(m[10]) : year, MONTHS.indexOf(m[9]!.slice(0, 3).toLowerCase()) + 1, Number(m[8]));
+    else if (m[11]) push(m[13] ? Number(m[13]) : year, MONTHS.indexOf(m[11]!.slice(0, 3).toLowerCase()) + 1, Number(m[12]));
+  }
+  return [...out];
+}
+
+export interface MoneySender {
+  sender: string;
+  count: number;
+  last: string;
+  cadence?: Every;
+  nextExpected?: string;
+  amounts: string[];
+  dates: string[];
+  subjects: string[];
+  messageIds: string[];
+}
+
+function cadenceOf(days: string[]): Every | undefined {
+  if (days.length < 2) return undefined;
+  const sorted = [...days].sort();
+  const gaps = sorted.slice(1).map((d, i) => daysBetween(sorted[i]!, d)).sort((a, b) => a - b);
+  const median = gaps[Math.floor(gaps.length / 2)]!;
+  if (median >= 5 && median <= 9) return "week";
+  if (median >= 26 && median <= 35) return "month";
+  if (median >= 85 && median <= 97) return "quarter";
+  if (median >= 350 && median <= 380) return "year";
+  return undefined;
+}
+
+/** Group money mail by sender and guess each one's cadence and next charge, in code. */
+export function analyzeMoneyMail(rows: readonly MessageRow[], tz: string, now: Date): MoneySender[] {
+  const groups = new Map<string, MessageRow[]>();
+  for (const r of rows) {
+    const key = (r.sender.match(/<([^>]+)>/)?.[1] ?? r.sender).trim().toLowerCase();
+    if (!key) continue;
+    groups.set(key, [...(groups.get(key) ?? []), r]);
+  }
+  const year = Number(dayIn(tz, now).slice(0, 4));
+  const today = dayIn(tz, now);
+  const out: MoneySender[] = [];
+  for (const [, list] of groups) {
+    const days = list.map((r) => dayIn(tz, new Date(r.at))).filter((d) => !d.startsWith("NaN"));
+    const last = [...days].sort().at(-1) ?? "";
+    const cadence = cadenceOf(days);
+    let next = cadence && last ? addEvery(last, cadence) : undefined;
+    while (next && cadence && daysBetween(today, next) < 0) next = addEvery(next, cadence);
+    const text = list.map((r) => `${r.subject} ${r.preview ?? ""}`).join(" \n ");
+    const amounts = [...new Set(amountsIn(text).map((a) => money(a.amount, a.currency)))].slice(0, 4);
+    const dates = datesIn(text, year).filter((d) => daysBetween(today, d) >= -7).sort().slice(0, 3);
+    out.push({
+      sender: list[0]!.sender,
+      count: list.length,
+      last,
+      ...(cadence ? { cadence } : {}),
+      ...(next ? { nextExpected: next } : {}),
+      amounts,
+      dates,
+      subjects: [...new Set(list.map((r) => r.subject))].slice(0, 2),
+      messageIds: list.slice(0, 3).map((r) => r.id),
+    });
+  }
+  return out.sort((a, b) => Number(Boolean(b.cadence)) - Number(Boolean(a.cadence)) || b.count - a.count);
+}
+
+// ---------------------------------------------------------------------------
+// Tools
+// ---------------------------------------------------------------------------
+
+const MAX_SCAN = 500;
+
+export function ledgerTools(opts: { store: LedgerStore; mail?: Pick<MailApi, "page">; tz: string; now?: () => Date }): RegisteredTool[] {
+  const now = opts.now ?? (() => new Date());
+  const line = (i: LedgerItem) =>
+    `${i.id} | ${i.kind} | ${i.title} | ${i.merchant} | ${money(i.amount, i.currency) || "-"} | ${i.due ?? "no date"}${i.every ? ` every ${i.every}` : ""}${i.status !== "open" ? ` | ${i.status}` : ""}${i.note ? ` | ${i.note}` : ""}`;
+
+  const add = defineTool({
+    name: "ledger_add",
+    label: "Add to the ledger",
+    description:
+      "Record a subscription, bill, renewal, deadline, booking, order or occasion (birthday, anniversary) for Kartik, with amount and due day when known. The same kind and merchant updates the existing row, so call it again to correct one. The morning brief mentions each item a few days before it is due, with no extra work from you.",
+    parameters: Type.Object({
+      kind: Type.Union(LEDGER_KINDS.map((k) => Type.Literal(k))),
+      title: Type.String({ description: "Short, e.g. 'Netflix Premium', 'BESCOM electricity', 'Passport renewal', 'Mom's birthday'" }),
+      merchant: Type.Optional(Type.String({ description: "Who charges or sent it, e.g. Netflix, BESCOM, IndiGo; for an occasion, the person" })),
+      amount: Type.Optional(Type.Number()),
+      currency: Type.Optional(Type.String({ description: "ISO code, default INR" })),
+      due: Type.Optional(Type.String({ description: "Next due, renewal, departure or occasion day, YYYY-MM-DD in Kartik's time zone" })),
+      every: Type.Optional(Type.Union(EVERY.map((e) => Type.Literal(e)))),
+      note: Type.Optional(Type.String({ description: "One short line: how it is paid, what to do, why it matters" })),
+      source: Type.Optional(Type.String({ description: "Gmail message id it came from, or 'kartik'" })),
+    }),
+    meta: { capabilities: ["memory.write"], group: "memory", describe: (a) => `ledger: ${String((a as { title?: unknown }).title ?? "")}` },
+    execute: async (a) => {
+      if (a.due && !/^\d{4}-\d{2}-\d{2}$/.test(a.due)) return { content: [{ type: "text", text: "due must be YYYY-MM-DD" }], isError: true };
+      const { item, created } = opts.store.upsert({ kind: a.kind, title: a.title, merchant: a.merchant ?? a.title, ...(a.amount !== undefined ? { amount: a.amount } : {}), currency: (a.currency ?? "INR").toUpperCase(), ...(a.due ? { due: a.due } : {}), ...(a.every ? { every: a.every } : {}), ...(a.note ? { note: a.note } : {}), source: a.source ?? "kartik" });
+      return textResult(`${created ? "Added" : "Updated"}: ${line(item)}`);
+    },
+  });
+
+  const list = defineTool({
+    name: "ledger_list",
+    label: "Read the ledger",
+    description: "List Kartik's subscriptions, bills, renewals, deadlines, bookings, orders and occasions, soonest first. Use for 'what am I paying for', 'what's due', and before adding, to avoid duplicates.",
+    parameters: Type.Object({
+      kind: Type.Optional(Type.Union(LEDGER_KINDS.map((k) => Type.Literal(k)))),
+      status: Type.Optional(Type.Union([Type.Literal("open"), Type.Literal("done"), Type.Literal("dismissed"), Type.Literal("any")])),
+    }),
+    meta: { capabilities: ["memory.write"], group: "memory", describe: () => "read the ledger" },
+    execute: async ({ kind, status }) => {
+      const items = opts.store.list({ ...(kind ? { kind } : {}), status: status ?? "open" });
+      if (!items.length) return textResult("The ledger has nothing like that yet. money_scan finds candidates in Gmail.");
+      const monthly = items.filter((i) => i.kind === "subscription" && i.amount !== undefined && (i.currency ?? "INR") === "INR").reduce((sum, i) => sum + (i.every === "year" ? i.amount! / 12 : i.every === "quarter" ? i.amount! / 3 : i.every === "week" ? (i.amount! * 52) / 12 : i.amount!), 0);
+      return textResult(["id | kind | title | merchant | amount | due", ...items.map(line), ...(monthly ? [`Subscriptions come to about ${money(Math.round(monthly), "INR")} a month.`] : [])].join("\n"));
+    },
+  });
+
+  const update = defineTool({
+    name: "ledger_update",
+    label: "Update a ledger item",
+    description: "Mark a ledger item done (paid, renewed, cancelled), dismissed (not Kartik's, or not worth tracking), or change its due day, amount or note. Done on a recurring item moves it to the next due day.",
+    parameters: Type.Object({
+      id: Type.String(),
+      status: Type.Optional(Type.Union([Type.Literal("open"), Type.Literal("done"), Type.Literal("dismissed")])),
+      due: Type.Optional(Type.String({ description: "YYYY-MM-DD" })),
+      amount: Type.Optional(Type.Number()),
+      note: Type.Optional(Type.String()),
+    }),
+    meta: { capabilities: ["memory.write"], group: "memory", describe: (a) => `ledger update ${String((a as { id?: unknown }).id ?? "")}` },
+    execute: async ({ id, ...patch }) => {
+      const item = opts.store.update(id, patch);
+      return item ? textResult(`Now: ${line(item)}`) : { content: [{ type: "text", text: `No ledger item ${id}` }], isError: true };
+    },
+  });
+
+  const tools = [add, list, update];
+  if (!opts.mail) return tools;
+  const mail = opts.mail;
+
+  const scan = defineTool({
+    name: "money_scan",
+    label: "Find money mail",
+    description:
+      "Search Gmail for receipts, invoices, bills, renewals, subscription charges, trial endings and booking confirmations, and group them by sender in code: how often each charges, the amounts seen, the next expected charge, and due or renewal days written in the mail. One Gmail call per 500 messages. Use it to find subscriptions Kartik forgot, then record the real ones with ledger_add.",
+    parameters: Type.Object({
+      days: Type.Optional(Type.Number({ description: "How far back, default 180, at most 730" })),
+      query: Type.Optional(Type.String({ description: "Extra Gmail search terms, e.g. from:netflix.com" })),
+    }),
+    meta: { capabilities: ["email.read"], group: "apps", describe: (a) => `scan money mail for ${String((a as { days?: unknown }).days ?? 180)} days` },
+    execute: async ({ days, query }) => {
+      const span = Math.max(7, Math.min(730, Math.round(days ?? 180)));
+      const q = `${MONEY_QUERY} newer_than:${span}d${query ? ` ${query}` : ""}`;
+      const rows: MessageRow[] = [];
+      let token: string | undefined;
+      do {
+        const page = await mail.page(q, token, MAX_SCAN);
+        rows.push(...page.rows);
+        token = page.next;
+      } while (token && rows.length < MAX_SCAN * 2);
+      if (!rows.length) return textResult(`No money mail in the last ${span} days.`);
+      const senders = analyzeMoneyMail(rows, opts.tz, now());
+      const known = new Set(opts.store.list({ status: "any" }).map((i) => i.merchant.toLowerCase()));
+      const out = senders.slice(0, 40).map((s) => {
+        const tracked = [...known].some((m) => m.length >= 3 && s.sender.toLowerCase().includes(m)) ? " [already in ledger]" : "";
+        return `${s.sender}${tracked} | ${s.count} mail, last ${s.last}${s.cadence ? ` | looks ${s.cadence}ly, next about ${s.nextExpected}` : ""}${s.amounts.length ? ` | ${s.amounts.join(", ")}` : ""}${s.dates.length ? ` | dates in mail: ${s.dates.join(", ")}` : ""} | "${s.subjects.join('" / "')}" | ids ${s.messageIds.join(",")}`;
+      });
+      return textResult(wrapUntrusted(`${rows.length} messages from ${senders.length} senders, recurring first:\n${out.join("\n")}`, "gmail money mail"));
+    },
+  });
+  return [...tools, scan];
+}

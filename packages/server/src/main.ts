@@ -25,7 +25,7 @@ import {
 } from "@peril/core";
 import { Brain, FileSessionStore, spawnKiro } from "@peril/brain";
 import { FakeLine, PhotonLine, type InboundEvent } from "@peril/channel";
-import { CalendarStore, Guard, MailPlanStore, UnsubPlanStore, appsTools, calendarTools, composioCalendar, composioMail, gatewayTransport, mailTools, makeClassifier, unsubscribeTools } from "@peril/tools-mcp";
+import { CalendarStore, Guard, MailPlanStore, UnsubPlanStore, appsTools, calendarTools, composioCalendar, composioMail, gatewayTransport, mailTools, makeClassifier, unsubscribeTools, type MailApi } from "@peril/tools-mcp";
 import { localApp, publicApp } from "./app.js";
 import { WakePlanner, cronJobGateway } from "./clock.js";
 import { Conductor } from "./conductor.js";
@@ -40,6 +40,8 @@ import { whisperTranscriber } from "./voice.js";
 import { agentBrowserCli, browserTools } from "./browser.js";
 import { firecrawlTools } from "./firecrawl.js";
 import { ComposioMeter } from "./usage.js";
+import { LedgerStore, ledgerTools } from "./ledger.js";
+import { Checkins, waitingLine, waitingOnKartik } from "./loops.js";
 import { ScreenDesk, returnNote } from "./screen.js";
 import { HeadsUps } from "./agenda.js";
 import { WatchStore, afterSend, checkWatches, composioThreads, followUpTools, sendOf, type ThreadApi } from "./threads.js";
@@ -119,6 +121,9 @@ const unsubPlans = new UnsubPlanStore({ path: dbPath });
 const calendarStore = new CalendarStore({ path: dbPath });
 const watches = new WatchStore(dbPath);
 let threadApi: ThreadApi | undefined;
+let mailApi: MailApi | undefined;
+const ledger = new LedgerStore({ path: dbPath });
+const checkins = new Checkins(store);
 const meter = new ComposioMeter({ store, alert: (text) => conductor.say(text, "initiative") });
 let headsUps: HeadsUps | undefined;
 if (env.composio) {
@@ -126,6 +131,7 @@ if (env.composio) {
   registry.registerMany(appsTools({ transport, userId: env.composio.userId, toolkits: env.composio.toolkits }));
   if (env.composio.toolkits.some((t) => t.toLowerCase() === "gmail")) {
     const api = composioMail({ transport, userId: env.composio.userId });
+    mailApi = api;
     registry.registerMany(mailTools({ api, plans: mailPlans }));
     threadApi = composioThreads({ transport, userId: env.composio.userId });
     registry.registerMany(followUpTools({ store: watches, api: threadApi, owner: env.owner.email ?? "" }));
@@ -138,6 +144,7 @@ if (env.composio) {
   }
 }
 
+registry.registerMany(ledgerTools({ store: ledger, ...(mailApi ? { mail: mailApi } : {}), tz: env.owner.timezone }));
 const mcpPort = env.port + 1;
 const mcpToken = randomBytes(24).toString("hex");
 const brain = new Brain({
@@ -200,6 +207,23 @@ conductor = new Conductor({
   watchers,
   codes,
   runApproved: (call) => guard.call(call),
+  checkins,
+  briefingNotes: async (now) => {
+    const parts: string[] = [];
+    const due = ledger.dueSoon(env.owner.timezone, now);
+    if (due.length) parts.push(`coming up from the ledger: ${due.join("; ")}`);
+    if (mailApi && env.owner.email) {
+      const waiting = await waitingOnKartik(mailApi, env.owner.email, now).catch(() => []);
+      if (waiting.length) parts.push(`people who may be waiting on Kartik's reply (check before mentioning): ${waiting.map(waitingLine).join("; ")}`);
+    }
+    const stale = approvals.pending().filter((a) => now.getTime() - Date.parse(a.createdAt) > 3 * 3600 * 1000);
+    if (stale.length) parts.push(`still waiting for his 👍: ${stale.map((a) => a.summary).join("; ")}`);
+    return parts.length ? `\n[worked out in code, no tool call needed: ${parts.join(" | ")}]` : "";
+  },
+  nightlyNotes: (now) => {
+    const c = checkins.summary(now);
+    return c ? `\n[${c} Use this to tune what is worth a text.]` : "";
+  },
   takeSkippedMail: () => {
     const counts = JSON.parse(store.getValue("skipped-mail") ?? "{}") as Record<string, number>;
     store.setValue("skipped-mail", undefined);
@@ -221,10 +245,13 @@ conductor = new Conductor({
 });
 
 for (const seed of [
-  { name: "briefing", cron: env.briefingCron, prompt: "Morning briefing. Check today's calendar and the email that matters, and anything left open. Send one short briefing, or NOTHING if the day is empty." },
-  { name: "nightly", cron: env.nightlyCron, prompt: "Nightly review. Read today's journal and memory. Propose at most 3 memory changes as one short text the owner can thumbs-up, or reply NOTHING." },
+  { name: "briefing", cron: env.briefingCron, prompt: "Morning briefing. Follow the daily-brief skill: today's calendar, mail that needs Kartik, what is due from the ledger, people waiting on him, and approvals still open. Lead with what needs him; send NOTHING if nothing does." },
+  { name: "nightly", cron: env.nightlyCron, prompt: "Nightly review (dreaming). Read today's journal, memory and the ledger. Keep MEMORY.md short: merge duplicates, drop facts whose date has passed, and turn what Kartik approved, turned down or corrected into one-line rules about what he wants. Close ledger items the journal shows are paid or cancelled. Propose at most 3 memory changes as one short text the owner can thumbs-up, or reply NOTHING." },
 ]) {
-  if (!scheduler.list().some((e) => e.name === seed.name)) scheduler.create({ ...seed, tz: env.owner.timezone, enabled: true });
+  const existing = scheduler.list().find((e) => e.name === seed.name);
+  // A new release can change what the built-in jobs do; keep the job, replace its prompt.
+  if (existing && existing.prompt !== seed.prompt && existing.cron === seed.cron) scheduler.delete(existing.id);
+  if (!existing || (existing.prompt !== seed.prompt && existing.cron === seed.cron)) scheduler.create({ ...seed, tz: env.owner.timezone, enabled: true });
 }
 
 const onEvent = async (event: InboundEvent) => {

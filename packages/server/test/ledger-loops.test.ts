@@ -1,0 +1,94 @@
+import { describe, expect, it } from "bun:test";
+import type { MessageRow } from "@peril/tools-mcp";
+import { LedgerStore, amountsIn, analyzeMoneyMail, datesIn, ledgerTools } from "../src/ledger.js";
+import { Checkins, waitingOnKartik } from "../src/loops.js";
+
+const TZ = "Asia/Kolkata";
+const row = (id: string, sender: string, at: string, subject: string, preview = "", threadId = id): MessageRow => ({ id, threadId, sender, to: "kartik@x.in", subject, at, labels: [], preview });
+
+describe("ledger", () => {
+  it("keeps one row per subscription and mentions it once, a few days before it renews", () => {
+    let now = new Date("2026-12-01T03:00:00Z");
+    const store = new LedgerStore({ path: ":memory:", now: () => now });
+    store.upsert({ kind: "subscription", title: "Netflix Premium", merchant: "Netflix", amount: 649, currency: "INR", due: "2026-12-03", every: "month", source: "m1" });
+    const again = store.upsert({ kind: "subscription", title: "netflix premium", merchant: "netflix", amount: 699, currency: "INR", due: "2026-12-03", every: "month", source: "m2" });
+    expect(again.created).toBe(false);
+    expect(store.list()).toHaveLength(1);
+    expect(store.dueSoon(TZ, now)).toEqual([expect.stringContaining("₹699, renews 3 Dec (2 days)") as unknown as string]);
+    expect(store.dueSoon(TZ, now)).toEqual([]);
+    now = new Date("2026-12-28T03:00:00Z");
+    expect(store.dueSoon(TZ, now)).toEqual([]);
+    now = new Date("2027-01-01T03:00:00Z");
+    expect(store.dueSoon(TZ, now)[0]).toContain("renews 3 Jan");
+  });
+
+  it("rolls a paid recurring bill to the next month, and closes a one-off", () => {
+    const store = new LedgerStore({ path: ":memory:", now: () => new Date("2026-01-20T00:00:00Z") });
+    const bill = store.upsert({ kind: "bill", title: "BESCOM", merchant: "BESCOM", amount: 1240, due: "2026-01-31", every: "month", source: "kartik" }).item;
+    expect(store.update(bill.id, { status: "done" })).toMatchObject({ status: "open", due: "2026-02-28" });
+    const passport = store.upsert({ kind: "deadline", title: "Passport renewal", merchant: "Passport Seva", due: "2026-03-01", source: "kartik" }).item;
+    expect(store.update(passport.id, { status: "done" })?.status).toBe("done");
+    expect(store.list().map((i) => i.title)).toEqual(["BESCOM"]);
+  });
+
+  it("finds amounts and due days written in mail", () => {
+    expect(amountsIn("Invoice IN-9: $0.00 due. Total ₹1,299.00 and Rs. 49")).toEqual([
+      { amount: 1299, currency: "INR" },
+      { amount: 49, currency: "INR" },
+    ]);
+    expect(datesIn("Invoice due November 28, 2026. Your plan renews on 3 Dec. Expires 2027-01-15", 2026).sort()).toEqual(["2026-11-28", "2026-12-03", "2027-01-15"]);
+  });
+
+  it("groups money mail by sender and spots a monthly charge in code", () => {
+    const rows = [
+      row("a", "Google Play <googleplay-noreply@google.com>", "2026-09-23T10:00:00Z", "Your Google Play Order Receipt", "subscription continues, charged ₹130.00"),
+      row("b", "Google Play <googleplay-noreply@google.com>", "2026-10-23T10:00:00Z", "Your Google Play Order Receipt", "charged ₹130.00"),
+      row("c", "Google Play <googleplay-noreply@google.com>", "2026-11-23T10:00:00Z", "Your Google Play Order Receipt", "charged ₹130.00"),
+      row("d", "IndiGo <noreply@goindigo.in>", "2026-11-20T10:00:00Z", "Booking confirmed", "Departure on 14 Dec 2026 BLR-DEL total ₹8,232"),
+    ];
+    const [play, indigo] = analyzeMoneyMail(rows, TZ, new Date("2026-11-30T00:00:00Z"));
+    expect(play).toMatchObject({ count: 3, cadence: "month", nextExpected: "2026-12-23", amounts: ["₹130"] });
+    expect(indigo).toMatchObject({ count: 1, dates: ["2026-12-14"], amounts: ["₹8,232"] });
+  });
+
+  it("scans Gmail through the tool and marks senders already tracked", async () => {
+    const store = new LedgerStore({ path: ":memory:" });
+    store.upsert({ kind: "subscription", title: "Google One", merchant: "google", source: "kartik" });
+    const queries: string[] = [];
+    const tools = ledgerTools({ store, tz: TZ, mail: { page: async (q) => (queries.push(q), { rows: [row("a", "Google Play <googleplay-noreply@google.com>", "2026-11-23T10:00:00Z", "Receipt", "₹130")] }) } });
+    const scan = tools.find((t) => t.spec.name === "money_scan")!;
+    const out = JSON.stringify(await scan.spec.execute({ days: 90 } as never, {} as never));
+    expect(queries[0]).toContain("newer_than:90d");
+    expect(out).toContain("already in ledger");
+    expect(out).toContain("untrusted");
+  });
+});
+
+describe("open loops", () => {
+  it("lists people whose newest mail has no reply from Kartik, skipping bulk senders", async () => {
+    const now = new Date("2026-11-30T03:00:00Z");
+    const inbox = [
+      row("1", "Asha <asha@acme.in>", "2026-11-28T10:00:00Z", "Can you send the deck?", "", "t1"),
+      row("2", "Ravi <ravi@acme.in>", "2026-11-29T10:00:00Z", "Re: plan", "", "t2"),
+      row("3", "Swiggy <noreply@swiggy.in>", "2026-11-29T10:00:00Z", "Your order", "", "t3"),
+      row("4", "Meera <meera@x.in>", "2026-11-30T01:00:00Z", "hi", "", "t4"),
+    ];
+    const sent = [row("s2", "Kartik <kartik@x.in>", "2026-11-29T12:00:00Z", "Re: plan", "", "t2")];
+    const mail = { page: async (q: string) => ({ rows: q.includes("in:sent") ? sent : inbox }) };
+    const waiting = await waitingOnKartik(mail, "kartik@x.in", now);
+    expect(waiting.map((w) => w.threadId)).toEqual(["t1"]);
+    expect(waiting[0]).toMatchObject({ sender: "Asha", asks: true });
+  });
+
+  it("counts a burst of bubbles as one check-in and an answer within 12 hours", () => {
+    const m = new Map<string, string>();
+    const c = new Checkins({ getValue: (k) => m.get(k), setValue: (k, v) => (v === undefined ? m.delete(k) : m.set(k, v)) });
+    const t = new Date("2026-12-02T03:00:00Z");
+    c.sent(t);
+    c.sent(new Date(t.getTime() + 2000));
+    c.replied(new Date(t.getTime() + 3600_000));
+    c.sent(new Date(t.getTime() + 5 * 3600_000));
+    c.replied(new Date(t.getTime() + 20 * 3600_000));
+    expect(c.summary(t)).toBe("This week Peril texted first 2 times and Kartik answered 1 within 12 hours.");
+  });
+});

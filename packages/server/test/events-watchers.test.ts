@@ -47,7 +47,10 @@ describe("Composio events", () => {
   it("wakes Kiro for mail from someone in memory or an urgent subject, not for bulk mail", () => {
     const mail = (sender: string, subject: string) => importanceOf({ id: "1", slug: "GMAIL_NEW_GMAIL_MESSAGE", data: { sender, subject, message_text: "..." } }, { memory, now });
     expect(mail("Rahul <rahul@acme.in>", "lunch?")?.reason).toContain("memory");
-    expect(mail("Landlord <owner@flats.in>", "Rent payment due tomorrow")?.reason).toContain("urgent");
+    expect(mail("Landlord <owner@flats.in>", "Rent payment due tomorrow")?.instruction).toContain("ledger_add");
+    expect(mail("Netflix <info@account.netflix.com>", "Your subscription renews on 3 December")?.reason).toContain("bill");
+    expect(mail("Myntra <offers@myntra.com>", "Renew your style: 50% off sale")).toBeUndefined();
+    expect(mail("HR <hr@acme.in>", "Interview tomorrow")?.reason).toContain("urgent");
     expect(mail("Shop <noreply@shop.in>", "Flash sale today, 50% off")).toBeUndefined();
     expect(mail("Bank <alerts@bank.in>", "Your OTP for today")).toBeUndefined();
     expect(mail("Someone <someone@x.com>", "hello")).toBeUndefined();

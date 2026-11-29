@@ -44,6 +44,10 @@ export type Importance = { reason: string; body: string; instruction?: string } 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 const URGENT = /\b(urgent|asap|today|tomorrow|deadline|overdue|invoice|payment due|cancel+ed|rescheduled?|interview|offer)\b/i;
+const MONEY = /\b(receipt|invoice|bill (?:is )?(?:due|generated|ready)|payment due|due date|renew(?:s|al|ed)?|subscription|trial (?:ends|ending|expires)|auto-?debit|autopay|mandate|booking (?:is )?confirmed|e-?ticket|order (?:is )?confirmed|expir(?:es|ing|y))\b/i;
+const PROMO = /\b(sale|% off|offer ends|deal|discount|cashback offer|coupon)\b/i;
+const MONEY_INSTRUCTION =
+  "This looks like money or a booking: a bill, receipt, renewal, subscription charge, trial ending, order or ticket. If it is real and Kartik's, record it with ledger_add (call ledger_list first and reuse the same title to update a row). Text Kartik one short line only if it is due within 3 days, charges more than before, or a free trial is about to turn paid; otherwise reply NOTHING.";
 const NOISE = /\b(newsletter|unsubscribe|no-?reply|promo|sale|% off|digest|verification code|one-time password|otp)\b/i;
 
 function str(v: unknown): string {
@@ -74,6 +78,10 @@ export function importanceOf(event: AppEvent, ctx: { memory: string; now: Date; 
     const memory = ctx.memory.toLowerCase();
     const local = address.split("@")[0] ?? "";
     const known = Boolean(address) && (memory.includes(address) || (local.length >= 4 && !/^(info|hello|support|team|noreply|no-reply|admin|notifications?)$/.test(local) && memory.includes(local)));
+    const labels = Array.isArray(d.label_ids ?? d.labelIds) ? ((d.label_ids ?? d.labelIds) as unknown[]).map(String) : [];
+    if (!known && MONEY.test(subject) && !PROMO.test(subject) && !labels.includes("CATEGORY_PROMOTIONS")) {
+      return { reason: "a bill, renewal or booking", body: `From: ${from}\nSubject: ${subject}\n\n${preview}`, instruction: MONEY_INSTRUCTION };
+    }
     const urgent = URGENT.test(subject) && !NOISE.test(`${from} ${subject}`);
     if (!known && !urgent) return undefined;
     return { reason: known ? `email from ${address}, who is in memory` : "urgent-looking subject", body: `From: ${from}\nSubject: ${subject}\n\n${preview}` };

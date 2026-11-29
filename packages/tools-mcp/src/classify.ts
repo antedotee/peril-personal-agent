@@ -11,7 +11,7 @@ type Row = Omit<CallTraits, "capabilities">;
 const PLAIN: Row = { sideEffect: false, taints: false, blockedWhenTainted: false };
 
 /** The only tools an event session (an email, a calendar change, a watcher hit) may call. */
-const EVENT_TOOLS: ReadonlySet<string> = new Set(["memory_read", "memory_search", "apps_search", "apps_execute", "mail_search", "calendar_agenda", "calendar_respond", "schedule_list", "watcher_list", "audit_read"]);
+const EVENT_TOOLS: ReadonlySet<string> = new Set(["memory_read", "memory_search", "apps_search", "apps_execute", "mail_search", "calendar_agenda", "calendar_respond", "schedule_list", "watcher_list", "audit_read", "ledger_add", "ledger_list"]);
 
 /** Tools whose behaviour differs from PLAIN. Capabilities come from each tool's own meta. */
 const ROWS: Readonly<Record<string, Row>> = {
@@ -28,6 +28,7 @@ const ROWS: Readonly<Record<string, Row>> = {
   calendar_agenda: { ...PLAIN, taints: true, source: "google calendar" },
   meet_create: { ...PLAIN, sideEffect: true },
   mail_unsubscribe_plan: { ...PLAIN, taints: true, source: "gmail" },
+  money_scan: { ...PLAIN, taints: true, source: "gmail" },
   // Lasting writes that outside text could have shaped: the owner confirms them in a tainted session.
   memory_write: { ...PLAIN, askWhenTainted: true },
   journal_append: { ...PLAIN, askWhenTainted: true },
