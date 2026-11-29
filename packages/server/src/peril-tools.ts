@@ -14,10 +14,29 @@ export interface PerilToolDeps {
   /** Directories Peril may send files from. */
   roots: string[];
   startDeepTask: (opts: { brief: string; tainted: boolean }) => string;
+  /** Text Kartik something that cannot wait, with one re-text after 30 minutes of silence. */
+  alert?: (text: string, mattersBy?: Date) => Promise<"sent" | "morning">;
   tasks: () => Array<{ key: string; brief: string; state: string; startedAt: string; finishedAt?: string; result?: string }>;
 }
 
 export function perilTools(deps: PerilToolDeps): RegisteredTool[] {
+  const alert = defineTool({
+    name: "alert_owner",
+    label: "Urgent text to Kartik",
+    description:
+      "Text Kartik something that cannot wait for the morning brief, and text it once more after 30 minutes if he has not answered. Only for: a flight, train or booking changed or cancelled; something due or expiring today; a free trial turning paid within 24 hours; a security alert on his accounts; a person who needs his answer today. Everything else goes in your normal reply or the brief. In quiet hours it goes out only when matters_by is before morning.",
+    parameters: Type.Object({
+      text: Type.String({ description: "One short line: what happened and what he should do" }),
+      matters_by: Type.Optional(Type.String({ description: "ISO time by which he must act, if known" })),
+    }),
+    meta: { capabilities: ["owner.relay"], group: "owner", describe: (a) => `urgent: ${String((a as { text?: unknown }).text ?? "")}` },
+    execute: async ({ text, matters_by }) => {
+      if (!deps.alert) return { content: [{ type: "text", text: "Urgent texts are not available here; say it in your reply." }], isError: true };
+      const by = matters_by && !Number.isNaN(Date.parse(matters_by)) ? new Date(matters_by) : undefined;
+      const outcome = await deps.alert(text, by);
+      return textResult(outcome === "sent" ? "Texted Kartik as urgent. Reply NOTHING now; do not repeat it." : "It is quiet hours and this can wait, so it goes out at 8am. Reply NOTHING.");
+    },
+  });
   const sendFile = defineTool({
     name: "send_file",
     label: "Send a file",
@@ -61,5 +80,5 @@ export function perilTools(deps: PerilToolDeps): RegisteredTool[] {
     },
   });
 
-  return [sendFile, deepTask, taskStatus];
+  return [alert, sendFile, deepTask, taskStatus];
 }

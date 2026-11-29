@@ -68,6 +68,10 @@ export interface ConductorDeps {
 
 export const OWNER_KEY = "owner";
 export const FOLLOW_UP_AFTER_MS = 20 * 60 * 60 * 1000;
+/** An urgent text with no answer from Kartik is sent once more after this long. */
+export const URGENT_RETRY_MS = 30 * 60 * 1000;
+const URGENT_KEY = "urgent:pending";
+type UrgentPending = { text: string; at: string };
 /** A scheduled prompt that starts with this is texted as is, with no model call. */
 export const SAY_PREFIX = "say:";
 const AUTH_NOTICE_KEY = "auth-notice-at";
@@ -167,6 +171,7 @@ export class Conductor {
     audit.append({ kind: "inbound", conversationKey: OWNER_KEY, principal: "owner", detail: { kind: event.kind } });
     store.clearOpenLoops();
     this.deps.checkins?.replied(this.now());
+    store.setValue(URGENT_KEY, undefined);
     switch (event.kind) {
       case "tapback":
         return this.onTapback(event.emoji, event.targetId);
@@ -390,6 +395,43 @@ export class Conductor {
     if (waiting && !approvals.promptedToken() && cleaned.bubbles.some((b) => POINTS_AT_APPROVAL.test(b))) await this.requestApproval(waiting);
   }
 
+  /**
+   * Something that cannot wait for the brief. It goes out now, even in quiet hours when it
+   * matters before morning (at most once a night), and is texted once more after 30 minutes
+   * if Kartik has not answered. Anything else in quiet hours waits for the morning.
+   */
+  async alert(text: string, mattersBy?: Date): Promise<"sent" | "morning"> {
+    const { owner, quietHours, store, audit } = this.deps;
+    const now = this.now();
+    const body = `urgent: ${text.replace(/^urgent:\s*/i, "")}`;
+    if (isQuiet(now, owner.timezone, quietHours)) {
+      const awake = nextAwake(now, owner.timezone, quietHours);
+      const night = awake.toISOString().slice(0, 10);
+      if (!mattersBy || mattersBy.getTime() > awake.getTime() || store.getValue("urgent:night") === night) {
+        store.defer(body, awake);
+        store.setValue(URGENT_KEY, JSON.stringify({ text, at: awake.toISOString() } satisfies UrgentPending));
+        return "morning";
+      }
+      store.setValue("urgent:night", night);
+    }
+    await this.text(body);
+    audit.append({ kind: "outbound", conversationKey: OWNER_KEY, principal: "owner", detail: { chars: body.length, proactive: "urgent" } });
+    this.deps.checkins?.sent(now);
+    store.setValue(URGENT_KEY, JSON.stringify({ text, at: now.toISOString() } satisfies UrgentPending));
+    await this.deps.replan();
+    return "sent";
+  }
+
+  private urgentPending(): UrgentPending | undefined {
+    const raw = this.deps.store.getValue(URGENT_KEY);
+    if (!raw) return undefined;
+    try {
+      return JSON.parse(raw) as UrgentPending;
+    } catch {
+      return undefined;
+    }
+  }
+
   /** Text the owner. Messages Peril starts on its own wait out quiet hours. */
   async say(text: string, proactive: Proactive): Promise<void> {
     const { owner, quietHours, store, line, audit } = this.deps;
@@ -507,6 +549,12 @@ export class Conductor {
       fired.push(`follow-up:${outcome.kind}:${outcome.watch.threadId}`);
       await this.onWatch(outcome).catch((e: unknown) => this.logError(`watch ${outcome.watch.threadId}`, e));
     }
+    const urgent = this.urgentPending();
+    if (urgent && now.getTime() - Date.parse(urgent.at) >= URGENT_RETRY_MS) {
+      store.setValue(URGENT_KEY, undefined);
+      fired.push("urgent-retry");
+      await this.text(`still need you on this: ${urgent.text}`).catch((e: unknown) => this.logError("urgent retry", e));
+    }
     const loops = store.openLoops();
     const oldest = loops[0];
     if (oldest && now.getTime() - Date.parse(oldest.at) >= FOLLOW_UP_AFTER_MS) {
@@ -594,6 +642,8 @@ export class Conductor {
     if (deferred) times.push(deferred.getTime());
     const loop = store.openLoops()[0];
     if (loop) times.push(Date.parse(loop.at) + FOLLOW_UP_AFTER_MS);
+    const urgent = this.urgentPending();
+    if (urgent) times.push(Date.parse(urgent.at) + URGENT_RETRY_MS);
     const watcher = this.deps.watchers?.nextDue();
     if (watcher) times.push(watcher.getTime());
     const thread = this.deps.followUps?.nextDue();

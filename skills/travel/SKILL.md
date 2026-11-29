@@ -43,4 +43,4 @@ Cheaper alternatives are worth a line: a nearby date, a nearby airport, a train 
 
 ## Changes
 
-If the airline mails a schedule change, the ledger and calendar holds must follow: `calendar_change` the hold, `ledger_update` the booking, and tell him in one line what moved.
+If the airline mails a schedule change or cancellation within the next two days, call `alert_owner` first. The ledger and calendar holds must follow: `calendar_change` the hold, `ledger_update` the booking, and tell him in one line what moved.

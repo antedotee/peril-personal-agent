@@ -11,7 +11,7 @@ type Row = Omit<CallTraits, "capabilities">;
 const PLAIN: Row = { sideEffect: false, taints: false, blockedWhenTainted: false };
 
 /** The only tools an event session (an email, a calendar change, a watcher hit) may call. */
-const EVENT_TOOLS: ReadonlySet<string> = new Set(["memory_read", "memory_search", "apps_search", "apps_execute", "mail_search", "calendar_agenda", "calendar_respond", "schedule_list", "watcher_list", "audit_read", "ledger_add", "ledger_list"]);
+const EVENT_TOOLS: ReadonlySet<string> = new Set(["memory_read", "memory_search", "apps_search", "apps_execute", "mail_search", "calendar_agenda", "calendar_respond", "schedule_list", "watcher_list", "audit_read", "ledger_add", "ledger_list", "alert_owner"]);
 
 /** Tools whose behaviour differs from PLAIN. Capabilities come from each tool's own meta. */
 const ROWS: Readonly<Record<string, Row>> = {

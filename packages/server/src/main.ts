@@ -115,7 +115,7 @@ const screen = new ScreenDesk({
 });
 registry.registerMany(browserTools({ cli: agentBrowserCli, busy: () => screen.busy() }));
 registry.registerMany(screen.tools());
-registry.registerMany(perilTools({ line, scopes: store, roots: [env.workspace, inboxDir], startDeepTask: (o) => conductor.startDeepTask(o), tasks: () => conductor.tasks() }));
+registry.registerMany(perilTools({ line, scopes: store, roots: [env.workspace, inboxDir], startDeepTask: (o) => conductor.startDeepTask(o), alert: (t, by) => conductor.alert(t, by), tasks: () => conductor.tasks() }));
 const mailPlans = new MailPlanStore({ path: dbPath });
 const unsubPlans = new UnsubPlanStore({ path: dbPath });
 const calendarStore = new CalendarStore({ path: dbPath });

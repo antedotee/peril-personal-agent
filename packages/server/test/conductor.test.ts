@@ -417,3 +417,37 @@ describe("Conductor, wakes", () => {
     expect(brain.forgotten).toContain("owner");
   });
 });
+
+describe("Conductor, urgent alerts", () => {
+  const texts = (line: FakeLine) => line.texts();
+
+  it("texts once more after 30 minutes of silence, and not after Kartik answers", async () => {
+    let now = new Date("2026-12-01T06:00:00Z"); // 11:30 IST
+    const { conductor, line } = setup({ now: () => now });
+    expect(await conductor.alert("IndiGo moved 6E 2131 to 9:40pm")).toBe("sent");
+    expect(texts(line).at(-1)).toBe("urgent: IndiGo moved 6E 2131 to 9:40pm");
+    expect(conductor.nextDue()?.toISOString()).toBe("2026-12-01T06:30:00.000Z");
+    now = new Date("2026-12-01T06:31:00Z");
+    await conductor.onTick();
+    expect(texts(line).at(-1)).toBe("still need you on this: IndiGo moved 6E 2131 to 9:40pm");
+    now = new Date("2026-12-01T07:10:00Z");
+    await conductor.onTick();
+    expect(texts(line).filter((t) => t.includes("6E 2131"))).toHaveLength(2);
+
+    await conductor.alert("BESCOM bill due today");
+    await conductor.onInbound(text("ok paying it"));
+    await conductor.settle();
+    now = new Date("2026-12-01T08:00:00Z");
+    await conductor.onTick();
+    expect(texts(line).filter((t) => t.includes("still need you on this: BESCOM"))).toHaveLength(0);
+  });
+
+  it("in quiet hours, sends only what matters before morning, once a night", async () => {
+    const now = new Date("2026-12-01T18:30:00Z"); // midnight IST
+    const { conductor, line } = setup({ now: () => now });
+    expect(await conductor.alert("trial turns paid next week")).toBe("morning");
+    expect(await conductor.alert("flight at 6am cancelled", new Date("2026-12-02T00:30:00Z"))).toBe("sent");
+    expect(await conductor.alert("another early thing", new Date("2026-12-02T01:00:00Z"))).toBe("morning");
+    expect(texts(line)).toEqual(["urgent: flight at 6am cancelled"]);
+  });
+});
