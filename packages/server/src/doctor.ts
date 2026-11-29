@@ -120,7 +120,7 @@ const checks: Check[] = [
   {
     name: "firecrawl",
     run: async () => {
-      if (!env.firecrawl) return { ok: false, detail: "write your Firecrawl API key to secrets/firecrawl-api-key (mode 600)" };
+      if (!env.firecrawl) return { ok: true, detail: "not set up (optional): write a Firecrawl API key to secrets/firecrawl-api-key, mode 600" };
       const r = await firecrawlCredits({ apiKey: env.firecrawl.apiKey });
       return r.ok ? { ok: true, detail: `${r.remaining} of ${r.plan} credits left${r.ends ? ` until ${r.ends.slice(0, 10)}` : ""}` } : { ok: false, detail: `credit check -> ${r.reason}` };
     },

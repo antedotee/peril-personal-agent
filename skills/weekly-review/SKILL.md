@@ -18,7 +18,7 @@ Spend tool calls only where a suggestion could come out of it:
 - For each subscription in the ledger, `mail_senders` tells you whether he opens that sender's mail. A paid service whose mail he never opens is a candidate to cancel.
 - For a renewal or plan due in the next 14 days, one `firecrawl_search` for current India prices, and `firecrawl_read` only if the search hints at a cheaper plan.
 - `money_scan` with `days: 14` for anything new since last week, and `ledger_add` what is real.
-- For the waiting threads, `mail_search` only when the subject does not say whether he owes a reply.
+- The waiting list is a guess from two Gmail queries and can miss a reply he sent. Before suggesting a nudge, `mail_search` the thread (`rfc822msgid` or subject) and confirm the last message is not his.
 - For each stalled to-do, offer the next concrete step you can take for him (find the form, book the slot, draft the email), or ask whether to drop it. Drop with `ledger_update` status `dismissed` when he says so.
 - `memory_search` for "turned down" and "weekly review": do not suggest again something he already said no to.
 

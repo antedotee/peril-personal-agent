@@ -52,7 +52,7 @@ export interface ConductorDeps {
   /** Counts of email that arrived without waking Kiro since the last brief, by Gmail tab. Reading them starts a new count. */
   takeSkippedMail?: () => string;
   /** Lines worked out in code for the morning brief: what is due, who is waiting, what is pending. */
-  briefingNotes?: (now: Date) => Promise<string>;
+  briefingNotes?: (now: Date) => Promise<{ text: string; delivered: () => void }>;
   /** Facts worked out in code for the weekly life-admin review: the ledger, open threads, check-in rate. */
   reviewNotes?: (now: Date) => Promise<string>;
   /** Lines for the nightly memory review: how check-ins and approvals went. */
@@ -74,6 +74,8 @@ export const FOLLOW_UP_AFTER_MS = 20 * 60 * 60 * 1000;
 export const URGENT_RETRY_MS = 30 * 60 * 1000;
 const URGENT_KEY = "urgent:pending";
 type UrgentPending = { text: string; at: string };
+/** Every urgent text still waiting for Kartik, each chased once on its own clock. */
+type UrgentQueue = UrgentPending[];
 /** A scheduled prompt that starts with this is texted as is, with no model call. */
 export const SAY_PREFIX = "say:";
 const AUTH_NOTICE_KEY = "auth-notice-at";
@@ -411,27 +413,32 @@ export class Conductor {
       const night = awake.toISOString().slice(0, 10);
       if (!mattersBy || mattersBy.getTime() > awake.getTime() || store.getValue("urgent:night") === night) {
         store.defer(body, awake);
-        store.setValue(URGENT_KEY, JSON.stringify({ text, at: awake.toISOString() } satisfies UrgentPending));
+        this.saveUrgent([...this.urgentQueue(), { text, at: awake.toISOString() }]);
         return "morning";
       }
       store.setValue("urgent:night", night);
     }
     await this.text(body);
     audit.append({ kind: "outbound", conversationKey: OWNER_KEY, principal: "owner", detail: { chars: body.length, proactive: "urgent" } });
-    this.deps.checkins?.sent(now);
-    store.setValue(URGENT_KEY, JSON.stringify({ text, at: now.toISOString() } satisfies UrgentPending));
+    this.deps.memory.appendJournal(`Peril texted first: ${body.slice(0, 300)}`, now);
+    this.saveUrgent([...this.urgentQueue(), { text, at: now.toISOString() }]);
     await this.deps.replan();
     return "sent";
   }
 
-  private urgentPending(): UrgentPending | undefined {
+  private urgentQueue(): UrgentQueue {
     const raw = this.deps.store.getValue(URGENT_KEY);
-    if (!raw) return undefined;
+    if (!raw) return [];
     try {
-      return JSON.parse(raw) as UrgentPending;
+      const parsed = JSON.parse(raw) as unknown;
+      return Array.isArray(parsed) ? (parsed as UrgentQueue) : [parsed as UrgentPending];
     } catch {
-      return undefined;
+      return [];
     }
+  }
+
+  private saveUrgent(queue: UrgentQueue): void {
+    this.deps.store.setValue(URGENT_KEY, queue.length ? JSON.stringify(queue) : undefined);
   }
 
   /** Text the owner. Messages Peril starts on its own wait out quiet hours. */
@@ -527,6 +534,9 @@ export class Conductor {
         store.dropDeferred(d.id);
         fired.push(`deferred:${d.id}`);
         await this.text(d.text).catch((e: unknown) => this.logError("deferred", e));
+        // A text held overnight is still Peril speaking first: journal it, and count it unless it is an urgent alert.
+        this.deps.memory.appendJournal(`Peril texted first: ${d.text.slice(0, 300)}`, now);
+        if (!d.text.startsWith("urgent: ")) this.deps.checkins?.sent(now);
       }
     }
     try {
@@ -555,11 +565,14 @@ export class Conductor {
       fired.push(`follow-up:${outcome.kind}:${outcome.watch.threadId}`);
       await this.onWatch(outcome).catch((e: unknown) => this.logError(`watch ${outcome.watch.threadId}`, e));
     }
-    const urgent = this.urgentPending();
-    if (urgent && now.getTime() - Date.parse(urgent.at) >= URGENT_RETRY_MS) {
-      store.setValue(URGENT_KEY, undefined);
-      fired.push("urgent-retry");
-      await this.text(`still need you on this: ${urgent.text}`).catch((e: unknown) => this.logError("urgent retry", e));
+    const queue = this.urgentQueue();
+    const ripe = queue.filter((u) => now.getTime() - Date.parse(u.at) >= URGENT_RETRY_MS);
+    if (ripe.length) {
+      this.saveUrgent(queue.filter((u) => !ripe.includes(u)));
+      for (const u of ripe) {
+        fired.push("urgent-retry");
+        await this.text(`still need you on this: ${u.text}`).catch((e: unknown) => this.logError("urgent retry", e));
+      }
     }
     const loops = store.openLoops();
     const oldest = loops[0];
@@ -611,7 +624,8 @@ export class Conductor {
     if (entry.name === "weekly-review") {
       // A goal review needs the strongest model, so it runs as a deep task, not a chat turn.
       const notes = this.deps.reviewNotes ? await this.deps.reviewNotes(this.now()).catch((e: unknown) => (this.logError("review notes", e), "")) : "";
-      this.startDeepTask({ brief: `[scheduled: weekly-review] ${prompt}${notes}`, tainted: false, proactive: "initiative" });
+      // Notes quote mail and ledger titles, so the review runs as a tainted deep session: no shell, no edits.
+      this.startDeepTask({ brief: `[scheduled: weekly-review] ${prompt}${notes}`, tainted: true, proactive: "initiative" });
       return;
     }
     if (entry.name === "nightly") {
@@ -620,9 +634,16 @@ export class Conductor {
     }
     const skipped = entry.name === "briefing" ? this.deps.takeSkippedMail?.() : undefined;
     let extra = entry.name === "briefing" ? `\nRead the day with calendar_agenda and count mail with mail_search.${skipped ? ` [mail that came in without a ping since the last brief: ${skipped}]` : ""}` : "";
-    if (entry.name === "briefing" && this.deps.briefingNotes) extra += await this.deps.briefingNotes(this.now()).catch((e: unknown) => (this.logError("briefing notes", e), ""));
+    const notes = entry.name === "briefing" && this.deps.briefingNotes ? await this.deps.briefingNotes(this.now()).catch((e: unknown) => (this.logError("briefing notes", e), undefined)) : undefined;
+    if (notes?.text) {
+      extra += notes.text;
+      // The notes quote mail subjects and senders, so the session that reads them is tainted.
+      this.deps.store.taint(OWNER_KEY, "morning brief notes");
+    }
     if (entry.name === "nightly" && this.deps.nightlyNotes) extra += this.deps.nightlyNotes(this.now());
-    await this.turn({ key: OWNER_KEY, kind: "chat", text: `[scheduled: ${entry.name ?? entry.id}] ${prompt}${extra}`, ownerTurn: false, proactive: "initiative" });
+    const result = await this.turn({ key: OWNER_KEY, kind: "chat", text: `[scheduled: ${entry.name ?? entry.id}] ${prompt}${extra}`, ownerTurn: false, proactive: "initiative" });
+    // A due item counts as mentioned only when a brief actually went out.
+    if (notes && result.kind === "reply" && cleanReply(result.text).bubbles.length > 0) notes.delivered();
   }
 
   /**
@@ -654,8 +675,7 @@ export class Conductor {
     if (deferred) times.push(deferred.getTime());
     const loop = store.openLoops()[0];
     if (loop) times.push(Date.parse(loop.at) + FOLLOW_UP_AFTER_MS);
-    const urgent = this.urgentPending();
-    if (urgent) times.push(Date.parse(urgent.at) + URGENT_RETRY_MS);
+    for (const u of this.urgentQueue()) times.push(Date.parse(u.at) + URGENT_RETRY_MS);
     const watcher = this.deps.watchers?.nextDue();
     if (watcher) times.push(watcher.getTime());
     const thread = this.deps.followUps?.nextDue();

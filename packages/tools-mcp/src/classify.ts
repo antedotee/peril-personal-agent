@@ -29,6 +29,7 @@ const ROWS: Readonly<Record<string, Row>> = {
   meet_create: { ...PLAIN, sideEffect: true },
   mail_unsubscribe_plan: { ...PLAIN, taints: true, source: "gmail" },
   money_scan: { ...PLAIN, taints: true, source: "gmail" },
+  ledger_list: { ...PLAIN, taints: true, source: "ledger" },
   // Lasting writes that outside text could have shaped: the owner confirms them in a tainted session.
   memory_write: { ...PLAIN, askWhenTainted: true },
   journal_append: { ...PLAIN, askWhenTainted: true },

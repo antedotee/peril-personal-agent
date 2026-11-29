@@ -125,7 +125,9 @@ export class WatcherStore {
   }
 
   private fetcherFor(spec: WatchSpec): PageFetcher {
-    return spec.via === "firecrawl" && this.opts.firecrawl ? this.opts.firecrawl : (this.opts.fetcher ?? publicFetcher);
+    // A Firecrawl watcher never falls back to a plain fetch: the plain page may hold a different number.
+    if (spec.via === "firecrawl") return this.opts.firecrawl ?? (async () => ({ ok: false, reason: "Firecrawl is not set up on this Peril" }));
+    return this.opts.fetcher ?? publicFetcher;
   }
   list(): Watcher[] {
     return this.state.readJson<Watcher[]>(FILE, []);

@@ -47,7 +47,8 @@ const URGENT = /\b(urgent|asap|today|tomorrow|deadline|overdue|invoice|payment d
 const MONEY = /\b(receipt|invoice|bill (?:is )?(?:due|generated|ready)|payment due|due date|renew(?:s|al|ed)?|subscription|trial (?:ends|ending|expires)|auto-?debit|autopay|mandate|booking (?:is )?confirmed|e-?ticket|order (?:is )?confirmed|expir(?:es|ing|y))\b/i;
 const PROMO = /\b(sale|% off|offer ends|deal|discount|cashback offer|coupon)\b/i;
 const MONEY_INSTRUCTION =
-  "This looks like money or a booking: a bill, receipt, renewal, subscription charge, trial ending, order or ticket. If it is real and Kartik's, record it with ledger_add (call ledger_list first and reuse the same title to update a row). If it confirms or changes a flight, train, hotel, show or appointment, check calendar_agenda for that day: if it is not on his calendar, calendar_book a hold with no guests (title like 'BLR → DEL 6E 2131', the place as location), and if it overlaps a meeting, tell him which one. If it is due or expires today, or a free trial turns paid within 24 hours, call alert_owner. Text Kartik one short line if it is due within 3 days or charges more than before; otherwise reply NOTHING.";
+  "This looks like money or a booking: a bill, receipt, renewal, subscription charge, trial ending, order or ticket. If it is real and Kartik's, record it with ledger_add (call ledger_list first and reuse the same title to update a row). If it confirms or changes a flight, train, hotel, show or appointment, check calendar_agenda for that day: if it is not on his calendar, calendar_book a hold with no guests (title like 'BLR → DEL 6E 2131', the place as location, description 'Added by Peril from an email from <sender>'), and if it overlaps a meeting, tell him which one. If it is due or expires today, or a free trial turns paid within 24 hours, call alert_owner. Text Kartik one short line if it is due within 3 days or charges more than before; otherwise reply NOTHING.";
+const CODES = /\b(verification code|one-time password|otp|passcode|security code|login code|sign-?in code)\b/i;
 const NOISE = /\b(newsletter|unsubscribe|no-?reply|promo|sale|% off|digest|verification code|one-time password|otp)\b/i;
 
 function str(v: unknown): string {
@@ -79,8 +80,10 @@ export function importanceOf(event: AppEvent, ctx: { memory: string; now: Date; 
     const local = address.split("@")[0] ?? "";
     const known = Boolean(address) && (memory.includes(address) || (local.length >= 4 && !/^(info|hello|support|team|noreply|no-reply|admin|notifications?)$/.test(local) && memory.includes(local)));
     const labels = Array.isArray(d.label_ids ?? d.labelIds) ? ((d.label_ids ?? d.labelIds) as unknown[]).map(String) : [];
-    if (!known && MONEY.test(subject) && !PROMO.test(subject) && !labels.includes("CATEGORY_PROMOTIONS")) {
-      return { reason: "a bill, renewal or booking", body: `From: ${from}\nSubject: ${subject}\n\n${preview}`, instruction: MONEY_INSTRUCTION };
+    // Codes and passwords never reach a model, even when the subject also mentions a payment.
+    if (CODES.test(`${from} ${subject}`)) return undefined;
+    if (MONEY.test(subject) && !PROMO.test(subject) && !labels.includes("CATEGORY_PROMOTIONS")) {
+      return { reason: known ? `a bill, renewal or booking from ${address}, who is in memory` : "a bill, renewal or booking", body: `From: ${from}\nSubject: ${subject}\n\n${preview}`, instruction: MONEY_INSTRUCTION };
     }
     const urgent = URGENT.test(subject) && !NOISE.test(`${from} ${subject}`);
     if (!known && !urgent) return undefined;

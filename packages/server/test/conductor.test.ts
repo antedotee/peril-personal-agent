@@ -442,6 +442,17 @@ describe("Conductor, urgent alerts", () => {
     expect(texts(line).filter((t) => t.includes("still need you on this: BESCOM"))).toHaveLength(0);
   });
 
+  it("chases each of two urgent alerts on its own clock", async () => {
+    let now = new Date("2026-12-01T06:00:00Z");
+    const { conductor, line } = setup({ now: () => now });
+    await conductor.alert("BESCOM bill due today");
+    now = new Date("2026-12-01T06:10:00Z");
+    await conductor.alert("trial turns paid tonight");
+    now = new Date("2026-12-01T06:41:00Z");
+    await conductor.onTick();
+    expect(line.texts().filter((t) => t.startsWith("still need you on this"))).toEqual(["still need you on this: BESCOM bill due today", "still need you on this: trial turns paid tonight"]);
+  });
+
   it("in quiet hours, sends only what matters before morning, once a night", async () => {
     const now = new Date("2026-12-01T18:30:00Z"); // midnight IST
     const { conductor, line } = setup({ now: () => now });

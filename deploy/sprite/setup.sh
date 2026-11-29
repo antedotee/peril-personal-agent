@@ -56,22 +56,20 @@ if [ ! -f "$ENV_FILE" ]; then
 fi
 
 step "kiro permissions"
-# With Google connected, the gateway answers any process on the Sprite, so Kiro gets no shell.
-# Kiro itself refuses agent writes to ~/.kiro/settings, so a session cannot lift this rule.
+# Kiro's own web tools skip Peril's outside-text wrapping and taint, so they are always off;
+# Peril's web_fetch and firecrawl_* replace them. With Google connected the gateway answers any
+# process on the Sprite, so Kiro gets no shell either. Kiro refuses agent writes to
+# ~/.kiro/settings, so a session cannot lift these rules.
 KIRO_PERMS="$HOME/.kiro/settings/permissions.yaml"
-if grep -qE '^PERIL_COMPOSIO_GATEWAY=.+' "$ENV_FILE"; then
-  if [ ! -f "$KIRO_PERMS" ] || grep -q '^# managed by peril' "$KIRO_PERMS"; then
-    mkdir -p "$(dirname "$KIRO_PERMS")"
-    # Kiro's own web tools skip Peril's outside-text wrapping and taint; Peril's web_fetch and firecrawl_* replace them.
-    printf '# managed by peril setup.sh\nrules:\n  - capability: shell\n    effect: deny\n  - capability: web_fetch\n    effect: deny\n  - capability: web_search\n    effect: deny\n' >"$KIRO_PERMS"
-    chmod 600 "$KIRO_PERMS"
-    echo "shell and Kiro's own web tools denied for Kiro"
-  else
-    echo "WARN: $KIRO_PERMS exists and is not Peril's; add a shell deny rule to it by hand"
-  fi
-elif [ -f "$KIRO_PERMS" ] && grep -q '^# managed by peril' "$KIRO_PERMS"; then
-  rm -f "$KIRO_PERMS"
-  echo "Google is not connected; Peril's shell deny removed"
+RULES='  - capability: web_fetch\n    effect: deny\n  - capability: web_search\n    effect: deny\n'
+grep -qE '^PERIL_COMPOSIO_GATEWAY=.+' "$ENV_FILE" && RULES="  - capability: shell\n    effect: deny\n$RULES"
+if [ ! -f "$KIRO_PERMS" ] || grep -q '^# managed by peril' "$KIRO_PERMS"; then
+  mkdir -p "$(dirname "$KIRO_PERMS")"
+  printf "# managed by peril setup.sh\nrules:\n$RULES" >"$KIRO_PERMS"
+  chmod 600 "$KIRO_PERMS"
+  echo "Kiro permissions written: $(grep -c capability "$KIRO_PERMS") deny rules"
+else
+  echo "WARN: $KIRO_PERMS exists and is not Peril's; add deny rules for web_fetch and web_search (and shell when Google is connected) by hand"
 fi
 step "service"
 if sprite-env services list 2>/dev/null | grep -q '"peril"'; then

@@ -15,6 +15,17 @@ Each row is a question the plan could not answer from documentation. A row moves
 | 8 | The Sprite pauses between webhooks, and a cron-job.org request wakes it | verified | On 2026-11-29 the Sprite was left idle for about 2.5 minutes (it pauses about 30 s after the last activity). cron-job.org's job history shows it called `/tick` at 17:42:05Z and got 202 in 1,568 ms, and the due schedule ran at 17:42:07Z | None needed |
 | 10 | The Sprite URL proxies a WebSocket upgrade to `/screen/<token>/ws`, and agent-browser's stream runs on the Sprite's Chrome | verified | On 2026-11-29 an emulated iPhone 14 opened `https://peril-6skd.sprites.app/screen/<token>` while the Sprite's agent-browser 0.45.0 had github.com/login open. The page went live, showed `github.com/login`, a tap focused the username field, and typing put `sprite-ok` in it (read back on the Sprite). Done returned the screen with the URL | Fallback if a later Sprites change drops upgrades: frames over server-sent events and input over POST |
 
+| 11 | Kiro titles a skill load `Load skill: <name>` with no kind, and its own web tools are the capabilities `web_fetch` and `web_search` | verified | On 2026-11-29 the lab logged `refused Kiro tool "Load skill: money" kind=undefined`; after the allow, the money skill loaded and filled the ledger. After `web_fetch` and `web_search` were denied in `~/.kiro/settings/permissions.yaml`, the same fare request used `firecrawl_read` and no refusal was logged | If a Kiro update renames them, the refusal log line names the new title |
+| 12 | The Composio Gmail trigger payload carries `label_ids` | verified | The audit log's `fields` list for `GMAIL_NEW_GMAIL_MESSAGE` on 2026-11-29 includes `label_ids` | None |
+
+## Trust decisions for mail-driven actions
+
+An email can be forged, so what an event session may do on its own is a deliberate trade-off, made on 2026-11-29:
+- It may record a ledger row. The row is marked as coming from outside (`source` starts with `outside:`), and the brief and `ledger_list` say "from an email, not confirmed".
+- It may put a guest-free hold on Kartik's calendar for a booking the mail confirms, described as "Added by Peril from an email". Anything with guests still asks.
+- It may send an urgent text, but never during quiet hours: only a session that read no outside text can break quiet hours, once a night.
+- Codes and passwords (OTP, verification code) never reach a model, even when the subject mentions a payment.
+
 ## Verified on the Sprite (2026-11-26)
 
 - `setup.sh` installs Bun 1.4.4, kiro-cli 3.6.2 and agent-browser 0.45.0 on the Sprite. npm 12 blocks agent-browser's install script unless setup passes `--allow-scripts=agent-browser`.

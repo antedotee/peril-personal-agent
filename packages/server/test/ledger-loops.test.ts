@@ -14,12 +14,16 @@ describe("ledger", () => {
     const again = store.upsert({ kind: "subscription", title: "netflix premium", merchant: "netflix", amount: 699, currency: "INR", due: "2026-12-03", every: "month", source: "m2" });
     expect(again.created).toBe(false);
     expect(store.list()).toHaveLength(1);
-    expect(store.dueSoon(TZ, now)).toEqual([expect.stringContaining("₹699, renews 3 Dec (2 days)") as unknown as string]);
+    const first = store.dueSoon(TZ, now);
+    expect(first.map((d) => d.line)).toEqual([expect.stringContaining("₹699, renews 3 Dec (2 days)") as unknown as string]);
+    // A brief that failed or said nothing leaves the item due for the next one.
+    expect(store.dueSoon(TZ, now)).toHaveLength(1);
+    store.markReminded(first);
     expect(store.dueSoon(TZ, now)).toEqual([]);
     now = new Date("2026-12-28T03:00:00Z");
     expect(store.dueSoon(TZ, now)).toEqual([]);
     now = new Date("2027-01-01T03:00:00Z");
-    expect(store.dueSoon(TZ, now)[0]).toContain("renews 3 Jan");
+    expect(store.dueSoon(TZ, now)[0]!.line).toContain("renews 3 Jan");
   });
 
   it("rolls a paid recurring bill to the next month, and closes a one-off", () => {
@@ -37,12 +41,39 @@ describe("ledger", () => {
     const pan = store.upsert({ kind: "todo", title: "Fix PAN card name", merchant: "Fix PAN card name", source: "kartik" }).item;
     expect(store.upsert({ kind: "todo", title: "Fix PAN card name", merchant: "Fix PAN card name", source: "kartik" }).created).toBe(false);
     store.upsert({ kind: "todo", title: "Call landlord", merchant: "Call landlord", due: "2026-12-02", source: "kartik" });
-    expect(store.dueSoon(TZ, now)).toEqual([expect.stringContaining("to-do: Call landlord, planned for tomorrow") as unknown as string]);
+    expect(store.dueSoon(TZ, now).map((d) => d.line)).toEqual([expect.stringContaining("to-do: Call landlord, planned for tomorrow") as unknown as string]);
     expect(store.stalled(now)).toEqual([]);
     now = new Date("2026-12-09T03:00:00Z");
     expect(store.stalled(now).map((i) => i.title).sort()).toEqual(["Call landlord", "Fix PAN card name"]);
     store.update(pan.id, { status: "done" });
     expect(store.stalled(now).map((i) => i.title)).toEqual(["Call landlord"]);
+  });
+
+  it("keeps a month-end bill on its day, and two same-day orders apart", () => {
+    const store = new LedgerStore({ path: ":memory:", now: () => new Date("2026-01-20T00:00:00Z") });
+    const rent = store.upsert({ kind: "bill", title: "Rent", merchant: "Landlord", due: "2026-01-31", every: "month", source: "kartik" }).item;
+    expect(store.update(rent.id, { status: "done" })?.due).toBe("2026-02-28");
+    expect(store.update(rent.id, { status: "done" })?.due).toBe("2026-03-31");
+    store.upsert({ kind: "order", title: "Kindle", merchant: "Amazon", due: "2026-01-22", source: "m1" });
+    store.upsert({ kind: "order", title: "Headphones", merchant: "Amazon", due: "2026-01-22", source: "m2" });
+    expect(store.list({ kind: "order" }).map((i) => i.title).sort()).toEqual(["Headphones", "Kindle"]);
+  });
+
+  it("marks rows a mail-reading session wrote as unconfirmed, everywhere they show", async () => {
+    const store = new LedgerStore({ path: ":memory:", now: () => new Date("2026-12-01T03:00:00Z") });
+    const tools = ledgerTools({ store, tz: TZ, isTainted: (k) => k === "event:1" });
+    const add = tools.find((t) => t.spec.name === "ledger_add")!;
+    await add.spec.execute({ kind: "bill", title: "Fake invoice", merchant: "Scam Co", due: "2026-12-02" } as never, { conversationKey: "event:1" } as never);
+    expect(store.list()[0]!.source).toBe("outside:mail");
+    expect(store.dueSoon(TZ)[0]!.line).toContain("not confirmed by Kartik");
+    const listed = JSON.stringify(await tools.find((t) => t.spec.name === "ledger_list")!.spec.execute({} as never, {} as never));
+    expect(listed).toContain("untrusted");
+    expect(listed).toContain("from an email, unconfirmed");
+  });
+
+  it("reads a January renewal mailed in December as next year, and ignores words that end in 'on'", () => {
+    expect(datesIn("Your plan renews on 3 Jan", 2026, "2026-12-20")).toEqual(["2027-01-03"]);
+    expect(datesIn("Your Amazon 14 Dec order shipped", 2026, "2026-12-01")).toEqual([]);
   });
 
   it("finds amounts and due days written in mail", () => {

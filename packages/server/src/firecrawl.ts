@@ -53,6 +53,31 @@ async function call(deps: FirecrawlDeps, path: string, body: Json, signal?: Abor
   return { ok: false, reason: `Firecrawl failed: ${clip(why.split(deps.apiKey).join("[key]"), 300)}` };
 }
 
+const SECRET_QUERY = /^(token|access_?token|id_?token|auth|authuser_?token|key|api_?key|sig|signature|x-amz-signature|code|otp|password|pass|session|sessionid|sid|secret|reset|reset_?token|magic|login|ticket|jwt)$/i;
+
+/**
+ * A URL safe to hand to a third party: http(s), no userinfo, no query value that looks like a
+ * credential (reset links, signed downloads, magic logins), and no fragment.
+ */
+export function shareableUrl(raw: string): { ok: true; url: string } | { ok: false; reason: string } {
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    return { ok: false, reason: `Not a URL: ${raw}` };
+  }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return { ok: false, reason: `Only http(s) pages: ${raw}` };
+  if (u.username || u.password) return { ok: false, reason: "That link carries a login; open it in the browser instead." };
+  for (const [k, v] of u.searchParams) {
+    // Long opaque values are normal in fare and shop search URLs, so only the parameter name decides.
+    if (SECRET_QUERY.test(k) && v) {
+      return { ok: false, reason: "That link looks like it carries a token (a sign-in, reset or download link). Firecrawl is a third party, so open it in the browser instead." };
+    }
+  }
+  u.hash = "";
+  return { ok: true, url: u.toString() };
+}
+
 function fail(reason: string) {
   return { content: [{ type: "text" as const, text: reason }], isError: true };
 }
@@ -104,13 +129,9 @@ export function firecrawlTools(deps: FirecrawlDeps): RegisteredTool[] {
     }),
     meta: { capabilities: ["web.read"], group: "web", describe: (a) => `firecrawl read ${str((a as Json).url)}` },
     execute: async ({ url, prompt, schema, mobile, country }, _ctx, signal) => {
-      let target: URL;
-      try {
-        target = new URL(url);
-      } catch {
-        return fail(`Not a URL: ${url}`);
-      }
-      if (target.protocol !== "https:" && target.protocol !== "http:") return fail(`Only http(s) pages: ${url}`);
+      const safe = shareableUrl(url);
+      if (!safe.ok) return fail(safe.reason);
+      const target = new URL(safe.url);
       const extract = prompt || schema;
       const format: Json = { type: "json", ...(prompt ? { prompt } : {}), ...(schema ? { schema } : {}) };
       const body: Json = { url: target.toString(), formats: extract ? [format] : ["markdown"], onlyMainContent: true, blockAds: true, removeBase64Images: true, location: { country: (country ?? "IN").toUpperCase() } };
@@ -131,7 +152,10 @@ export function firecrawlTools(deps: FirecrawlDeps): RegisteredTool[] {
 
 /** A watcher fetcher: the page as markdown from India, for pages a plain fetch cannot read. */
 export function firecrawlFetcher(deps: FirecrawlDeps): (url: string) => Promise<{ ok: true; text: string } | { ok: false; reason: string }> {
-  return async (url) => {
+  return async (raw) => {
+    const safe = shareableUrl(raw);
+    if (!safe.ok) return safe;
+    const url = safe.url;
     const out = await call(deps, "/scrape", { url, formats: ["markdown"], onlyMainContent: true, blockAds: true, removeBase64Images: true, location: { country: "IN" } });
     if (!out.ok) return out;
     const markdown = str(((out.data.data ?? {}) as Json).markdown);

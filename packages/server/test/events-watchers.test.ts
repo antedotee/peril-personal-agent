@@ -51,6 +51,8 @@ describe("Composio events", () => {
     expect(mail("Netflix <info@account.netflix.com>", "Your subscription renews on 3 December")?.reason).toContain("bill");
     expect(mail("Myntra <offers@myntra.com>", "Renew your style: 50% off sale")).toBeUndefined();
     expect(mail("HR <hr@acme.in>", "Interview tomorrow")?.reason).toContain("urgent");
+    expect(mail("HDFC <alerts@hdfcbank.net>", "OTP for your payment due today")).toBeUndefined();
+    expect(mail("Rahul <rahul@acme.in>", "Invoice for the Goa villa")?.instruction).toContain("ledger_add");
     expect(mail("Shop <noreply@shop.in>", "Flash sale today, 50% off")).toBeUndefined();
     expect(mail("Bank <alerts@bank.in>", "Your OTP for today")).toBeUndefined();
     expect(mail("Someone <someone@x.com>", "hello")).toBeUndefined();
@@ -106,6 +108,11 @@ describe("watchers", () => {
     expect(viaFirecrawl).toEqual(["https://flights.example/blr-del"]);
     expect(plain).toEqual([]);
     await expect(new WatcherStore(state, { now: () => t }).create({ description: "x", spec: { ...spec, via: "firecrawl" }, everyMinutes: 120 })).rejects.toThrow("Firecrawl is not set up");
+    // After a restart without Firecrawl, the saved watcher fails instead of reading the plain page.
+    const later = new Date(t.getTime() + 121 * 60_000);
+    const restarted = new WatcherStore(state, { fetcher: async (url) => (plain.push(url), { ok: true, text: "₹ 5,000" }), now: () => later });
+    expect((await restarted.runDue()).map((o) => o.kind)).toEqual(["failed"]);
+    expect(plain).toEqual([]);
   });
 
   it("refuses a spec that matches nothing, and counts failures without waking anyone", async () => {

@@ -38,7 +38,7 @@ import { composioEventsHandler } from "./events.js";
 import { CodeBox, agentBrowserFill, codeTools } from "./codebox.js";
 import { whisperTranscriber } from "./voice.js";
 import { agentBrowserCli, browserTools } from "./browser.js";
-import { firecrawlFetcher, firecrawlTools } from "./firecrawl.js";
+import { firecrawlCredits, firecrawlFetcher, firecrawlTools } from "./firecrawl.js";
 import { ComposioMeter } from "./usage.js";
 import { LedgerStore, ledgerTools } from "./ledger.js";
 import { Checkins, waitingLine, waitingOnKartik } from "./loops.js";
@@ -111,9 +111,10 @@ const screen = new ScreenDesk({
   onReturn: (h, outcome, pageUrl) => {
     audit.append({ kind: "inbound", conversationKey: "owner", principal: "owner", detail: { screen: outcome, reason: h.reason } });
     // A checkout or login left half-done is unfinished work: the brief and the Sunday review chase it.
-    if (outcome !== "done") {
+    // Only a link that ran out is unfinished; "Can't" is Kartik's own answer.
+    if (outcome === "expired") {
       const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: env.owner.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 24 * 3600 * 1000));
-      ledger.upsert({ kind: "todo", title: `Finish: ${h.reason}`.slice(0, 120), merchant: URL.parse(pageUrl ?? "")?.host || "browser", due: tomorrow, source: "handover", note: "the screen handover was not finished" });
+      ledger.upsert({ kind: "todo", title: `Finish: ${h.reason}`.slice(0, 120), merchant: URL.parse(pageUrl ?? "")?.host || "browser", due: tomorrow, source: "handover", note: "the screen link ran out before Kartik finished" });
     }
     conductor.noteForChat(returnNote(h, outcome, pageUrl, env.owner.name));
   },
@@ -149,7 +150,7 @@ if (env.composio) {
   }
 }
 
-registry.registerMany(ledgerTools({ store: ledger, ...(mailApi ? { mail: mailApi } : {}), tz: env.owner.timezone }));
+registry.registerMany(ledgerTools({ store: ledger, ...(mailApi ? { mail: mailApi } : {}), tz: env.owner.timezone, isTainted: (k) => store.isTainted(k) }));
 const mcpPort = env.port + 1;
 const mcpToken = randomBytes(24).toString("hex");
 const brain = new Brain({
@@ -216,14 +217,18 @@ conductor = new Conductor({
   briefingNotes: async (now) => {
     const parts: string[] = [];
     const due = ledger.dueSoon(env.owner.timezone, now);
-    if (due.length) parts.push(`coming up from the ledger: ${due.join("; ")}`);
+    if (due.length) parts.push(`coming up from the ledger: ${due.map((d) => d.line).join("; ")}`);
     if (mailApi && env.owner.email) {
       const waiting = await waitingOnKartik(mailApi, env.owner.email, now).catch(() => []);
       if (waiting.length) parts.push(`people who may be waiting on Kartik's reply (check before mentioning): ${waiting.map(waitingLine).join("; ")}`);
     }
+    if (env.firecrawl) {
+      const credits = await firecrawlCredits({ apiKey: env.firecrawl.apiKey });
+      if (credits.ok && credits.plan && credits.remaining < credits.plan * 0.2) parts.push(`Firecrawl has ${credits.remaining} of ${credits.plan} credits left until ${credits.ends.slice(0, 10)}; tell Kartik once and prefer web_fetch`);
+    }
     const stale = approvals.pending().filter((a) => now.getTime() - Date.parse(a.createdAt) > 3 * 3600 * 1000);
     if (stale.length) parts.push(`still waiting for his 👍: ${stale.map((a) => a.summary).join("; ")}`);
-    return parts.length ? `\n[worked out in code, no tool call needed: ${parts.join(" | ")}]` : "";
+    return { text: parts.length ? `\n[worked out in code, no tool call needed: ${parts.join(" | ")}]` : "", delivered: () => ledger.markReminded(due) };
   },
   reviewNotes: async (now) => {
     const parts: string[] = [];
@@ -270,9 +275,9 @@ for (const seed of [
   { name: "weekly-review", cron: env.weeklyReviewCron, prompt: "Weekly life-admin review. Follow the weekly-review skill: look for money Kartik is wasting, renewals worth switching, loose ends and deadlines, and send at most three suggestions he can answer with a 👍 or a no, or reply NOTHING." },
 ]) {
   const existing = scheduler.list().find((e) => e.name === seed.name);
-  // A new release can change what the built-in jobs do; keep the job, replace its prompt.
-  if (existing && existing.prompt !== seed.prompt && existing.cron === seed.cron) scheduler.delete(existing.id);
-  if (!existing || (existing.prompt !== seed.prompt && existing.cron === seed.cron)) scheduler.create({ ...seed, tz: env.owner.timezone, enabled: true });
+  // A new release can change what the built-in jobs do: replace the prompt, keep a time Kartik chose.
+  if (existing && existing.prompt !== seed.prompt) scheduler.delete(existing.id);
+  if (!existing || existing.prompt !== seed.prompt) scheduler.create({ ...seed, cron: existing?.cron ?? seed.cron, tz: existing?.tz ?? env.owner.timezone, enabled: true });
 }
 
 const onEvent = async (event: InboundEvent) => {

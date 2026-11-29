@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 import type { ToolContext } from "@peril/core";
 import { classify } from "@peril/tools-mcp";
-import { FIRECRAWL_API, firecrawlCredits, firecrawlTools } from "../src/firecrawl.js";
+import { FIRECRAWL_API, firecrawlCredits, firecrawlTools, shareableUrl } from "../src/firecrawl.js";
 
 const ctx: ToolContext = { principal: { kind: "owner", id: "owner", tier: "owner", displayName: "Kartik" }, conversationKey: "owner", channel: "imessage", now: () => new Date() };
 const KEY = "fc-test-key-123";
@@ -57,6 +57,15 @@ describe("firecrawl tools", () => {
     const bad = await fake(401, { success: false, error: `Unauthorized: ${KEY}` }).run("firecrawl_read", { url: "https://a.example" });
     expect(bad).toContain("firecrawl-api-key");
     expect(bad).not.toContain(KEY);
+  });
+
+  it("never hands Firecrawl a link that carries a credential", async () => {
+    const f = fake(200, { success: true, data: { markdown: "x", metadata: {} } });
+    for (const url of ["https://user:pw@site.example/", "https://accounts.example/reset?token=abc", "https://s3.example/file?X-Amz-Signature=deadbeef", "https://login.example/magic?code=123456"]) {
+      expect(await f.run("firecrawl_read", { url })).toContain("browser");
+    }
+    expect(f.calls).toHaveLength(0);
+    expect(shareableUrl("https://www.google.com/travel/flights?tfs=CBwQAhoeEgoyMDI2LTEyLTE0agcIARIDQkxS#x")).toEqual({ ok: true, url: "https://www.google.com/travel/flights?tfs=CBwQAhoeEgoyMDI2LTEyLTE0agcIARIDQkxS" });
   });
 
   it("taints the session like other web reads", () => {

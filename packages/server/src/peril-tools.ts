@@ -30,9 +30,11 @@ export function perilTools(deps: PerilToolDeps): RegisteredTool[] {
       matters_by: Type.Optional(Type.String({ description: "ISO time by which he must act, if known" })),
     }),
     meta: { capabilities: ["owner.relay"], group: "owner", describe: (a) => `urgent: ${String((a as { text?: unknown }).text ?? "")}` },
-    execute: async ({ text, matters_by }) => {
+    execute: async ({ text, matters_by }, ctx) => {
       if (!deps.alert) return { content: [{ type: "text", text: "Urgent texts are not available here; say it in your reply." }], isError: true };
-      const by = matters_by && !Number.isNaN(Date.parse(matters_by)) ? new Date(matters_by) : undefined;
+      // Urgency that outside text (an email, a page) could have written never breaks quiet hours.
+      const trusted = !deps.scopes.isTainted(ctx.conversationKey) && !ctx.conversationKey.startsWith("event:");
+      const by = trusted && matters_by && !Number.isNaN(Date.parse(matters_by)) ? new Date(matters_by) : undefined;
       const outcome = await deps.alert(text, by);
       return textResult(outcome === "sent" ? "Texted Kartik as urgent. Reply NOTHING now; do not repeat it." : "It is quiet hours and this can wait, so it goes out at 8am. Reply NOTHING.");
     },
