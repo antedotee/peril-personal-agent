@@ -64,7 +64,28 @@ describe("ledger", () => {
   });
 });
 
+describe("money mail from live Gmail", () => {
+  it("does not call a sender with scattered charges weekly", () => {
+    const days = ["2026-09-01", "2026-09-03", "2026-09-23", "2026-10-01", "2026-10-02", "2026-10-23", "2026-11-01", "2026-11-23"];
+    const rows = days.map((d, i) => row(`p${i}`, "Google Play <googleplay-noreply@google.com>", `${d}T10:00:00Z`, "Your Google Play Order Receipt", "₹130"));
+    const [play] = analyzeMoneyMail(rows, TZ, new Date("2026-11-30T00:00:00Z"));
+    expect(play!.cadence).toBeUndefined();
+    expect(play!.several).toBe(true);
+  });
+});
+
 describe("open loops", () => {
+  it("skips digests and strangers who ask nothing", async () => {
+    const inbox = [
+      row("q", "Quora Suggested Spaces <spaces-digest@quora.com>", "2026-11-28T10:00:00Z", "After my marriage...", "", "tq"),
+      row("x", "Someone <someone@else.in>", "2026-11-28T10:00:00Z", "FYI", "", "tx"),
+      row("k", "Ravi <ravi@acme.in>", "2026-11-28T10:00:00Z", "notes from today", "", "tk"),
+    ];
+    const sent = [{ ...row("s", "Kartik <kartik@x.in>", "2026-10-01T10:00:00Z", "hi", "", "old"), to: "Ravi <ravi@acme.in>" }];
+    const mail = { page: async (q: string) => ({ rows: q.includes("in:sent") ? sent : inbox }) };
+    expect((await waitingOnKartik(mail, "kartik@x.in", new Date("2026-11-30T03:00:00Z"))).map((w) => w.threadId)).toEqual(["tk"]);
+  });
+
   it("lists people whose newest mail has no reply from Kartik, skipping bulk senders", async () => {
     const now = new Date("2026-11-30T03:00:00Z");
     const inbox = [

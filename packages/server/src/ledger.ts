@@ -213,6 +213,8 @@ export interface MoneySender {
   count: number;
   last: string;
   cadence?: Every;
+  /** Charges too scattered for one cadence: likely several plans from one sender. */
+  several?: boolean;
   nextExpected?: string;
   amounts: string[];
   dates: string[];
@@ -220,16 +222,15 @@ export interface MoneySender {
   messageIds: string[];
 }
 
-function cadenceOf(days: string[]): Every | undefined {
+function cadenceOf(days: string[]): Every | "several" | undefined {
   if (days.length < 2) return undefined;
-  const sorted = [...days].sort();
-  const gaps = sorted.slice(1).map((d, i) => daysBetween(sorted[i]!, d)).sort((a, b) => a - b);
-  const median = gaps[Math.floor(gaps.length / 2)]!;
-  if (median >= 5 && median <= 9) return "week";
-  if (median >= 26 && median <= 35) return "month";
-  if (median >= 85 && median <= 97) return "quarter";
-  if (median >= 350 && median <= 380) return "year";
-  return undefined;
+  const sorted = [...new Set(days)].sort();
+  const gaps = sorted.slice(1).map((d, i) => daysBetween(sorted[i]!, d));
+  if (!gaps.length) return undefined;
+  const ranges: Array<[Every, number, number]> = [["week", 5, 9], ["month", 26, 35], ["quarter", 85, 97], ["year", 350, 380]];
+  // A cadence counts only when most gaps fit it; a sender that bills several plans has scattered gaps.
+  for (const [every, lo, hi] of ranges) if (gaps.filter((g) => g >= lo && g <= hi).length >= Math.ceil(gaps.length * 0.6)) return every;
+  return sorted.length >= 6 ? "several" : undefined;
 }
 
 /** Group money mail by sender and guess each one's cadence and next charge, in code. */
@@ -246,7 +247,8 @@ export function analyzeMoneyMail(rows: readonly MessageRow[], tz: string, now: D
   for (const [, list] of groups) {
     const days = list.map((r) => dayIn(tz, new Date(r.at))).filter((d) => !d.startsWith("NaN"));
     const last = [...days].sort().at(-1) ?? "";
-    const cadence = cadenceOf(days);
+    const found = cadenceOf(days);
+    const cadence = found === "several" ? undefined : found;
     let next = cadence && last ? addEvery(last, cadence) : undefined;
     while (next && cadence && daysBetween(today, next) < 0) next = addEvery(next, cadence);
     const text = list.map((r) => `${r.subject} ${r.preview ?? ""}`).join(" \n ");
@@ -257,6 +259,7 @@ export function analyzeMoneyMail(rows: readonly MessageRow[], tz: string, now: D
       count: list.length,
       last,
       ...(cadence ? { cadence } : {}),
+      ...(found === "several" ? { several: true } : {}),
       ...(next ? { nextExpected: next } : {}),
       amounts,
       dates,
@@ -264,7 +267,7 @@ export function analyzeMoneyMail(rows: readonly MessageRow[], tz: string, now: D
       messageIds: list.slice(0, 3).map((r) => r.id),
     });
   }
-  return out.sort((a, b) => Number(Boolean(b.cadence)) - Number(Boolean(a.cadence)) || b.count - a.count);
+  return out.sort((a, b) => Number(Boolean(b.cadence || b.several)) - Number(Boolean(a.cadence || a.several)) || b.count - a.count);
 }
 
 // ---------------------------------------------------------------------------
@@ -366,7 +369,7 @@ export function ledgerTools(opts: { store: LedgerStore; mail?: Pick<MailApi, "pa
       const known = new Set(opts.store.list({ status: "any" }).map((i) => i.merchant.toLowerCase()));
       const out = senders.slice(0, 40).map((s) => {
         const tracked = [...known].some((m) => m.length >= 3 && s.sender.toLowerCase().includes(m)) ? " [already in ledger]" : "";
-        return `${s.sender}${tracked} | ${s.count} mail, last ${s.last}${s.cadence ? ` | looks ${s.cadence}ly, next about ${s.nextExpected}` : ""}${s.amounts.length ? ` | ${s.amounts.join(", ")}` : ""}${s.dates.length ? ` | dates in mail: ${s.dates.join(", ")}` : ""} | "${s.subjects.join('" / "')}" | ids ${s.messageIds.join(",")}`;
+        return `${s.sender}${tracked} | ${s.count} mail, last ${s.last}${s.cadence ? ` | looks ${s.cadence}ly, next about ${s.nextExpected}` : s.several ? " | several charges a month, likely more than one plan: read a few receipts to tell them apart" : ""}${s.amounts.length ? ` | ${s.amounts.join(", ")}` : ""}${s.dates.length ? ` | dates in mail: ${s.dates.join(", ")}` : ""} | "${s.subjects.join('" / "')}" | ids ${s.messageIds.join(",")}`;
       });
       return textResult(wrapUntrusted(`${rows.length} messages from ${senders.length} senders, recurring first:\n${out.join("\n")}`, "gmail money mail"));
     },

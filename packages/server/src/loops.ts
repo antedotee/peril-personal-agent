@@ -5,6 +5,7 @@
 import type { MailApi, MessageRow } from "@peril/tools-mcp";
 
 const BULK_SENDER = /(no-?reply|do-?not-?reply|notifications?|mailer|newsletter|updates|alerts?|news|info|support|billing|receipts?|team|hello|marketing)@/i;
+const BULK_NAME = /\b(digest|suggested|newsletter|weekly|daily|community|notifications?|updates?|recommended|spaces)\b/i;
 const HOUR_MS = 60 * 60 * 1000;
 
 export interface Waiting {
@@ -26,8 +27,10 @@ function address(from: string): string {
 export async function waitingOnKartik(mail: Pick<MailApi, "page">, owner: string, now: Date, days = 7): Promise<Waiting[]> {
   const [inbox, sent] = await Promise.all([
     mail.page(`in:inbox category:primary newer_than:${days}d -from:me`, undefined, 100),
-    mail.page(`in:sent newer_than:${days + 7}d`, undefined, 200),
+    mail.page("in:sent newer_than:180d", undefined, 500),
   ]);
+  // People Kartik has written to. A stranger counts only when the mail asks him something.
+  const known = new Set(sent.rows.flatMap((r) => (r.to.match(/[^\s<>,;"]+@[^\s<>,;"]+/g) ?? []).map((a) => a.toLowerCase())));
   const lastSent = new Map<string, number>();
   for (const r of sent.rows) lastSent.set(r.threadId, Math.max(lastSent.get(r.threadId) ?? 0, Date.parse(r.at) || 0));
   const newest = new Map<string, MessageRow>();
@@ -40,11 +43,14 @@ export async function waitingOnKartik(mail: Pick<MailApi, "page">, owner: string
   for (const r of newest.values()) {
     const from = address(r.sender);
     const at = Date.parse(r.at) || 0;
-    if (!from || from === me || BULK_SENDER.test(from)) continue;
+    const name = r.sender.replace(/\s*<[^>]+>/, "");
+    if (!from || from === me || BULK_SENDER.test(from) || BULK_NAME.test(name)) continue;
+    const asks = /\?/.test(`${r.subject} ${r.preview ?? ""}`);
+    if (!known.has(from) && !asks) continue;
     if ((lastSent.get(r.threadId) ?? 0) > at) continue;
     const hours = Math.floor((now.getTime() - at) / HOUR_MS);
     if (hours < 6) continue;
-    out.push({ sender: r.sender.replace(/\s*<[^>]+>/, "") || from, subject: r.subject, threadId: r.threadId, hours, asks: /\?/.test(`${r.subject} ${r.preview ?? ""}`) });
+    out.push({ sender: name || from, subject: r.subject, threadId: r.threadId, hours, asks });
   }
   return out.sort((a, b) => Number(b.asks) - Number(a.asks) || b.hours - a.hours).slice(0, 6);
 }

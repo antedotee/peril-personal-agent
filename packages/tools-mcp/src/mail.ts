@@ -39,7 +39,7 @@ export interface MailApi {
 
 function previewOf(m: Record<string, unknown>): { preview?: string } {
   const body = (m.preview as { body?: unknown } | undefined)?.body;
-  return typeof body === "string" && body ? { preview: body.replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').slice(0, 600) } : {};
+  return typeof body === "string" && body ? { preview: body.replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/&quot;/g, '"').slice(0, 1500) } : {};
 }
 
 export function composioMail(opts: { transport: ComposioTransport; userId: string }): MailApi {
