@@ -69,6 +69,8 @@ export class Conductor {
   private turnCounter = 0;
   private ticking: Promise<{ fired: string[] }> | undefined;
   private readonly background = new Set<Promise<unknown>>();
+  /** The approval a turn raised, by conversation key. Kiro's own words in that turn explain it, so they keep a bare yes or no bound to it. */
+  private readonly raisedInTurn = new Map<string, string>();
 
   constructor(private readonly deps: ConductorDeps) {
     this.now = deps.now ?? (() => new Date());
@@ -258,6 +260,7 @@ export class Conductor {
   async turn(opts: { key: string; kind: SessionKind; text: string; ownerTurn: boolean; proactive: Proactive; ack?: boolean }): Promise<TurnResult> {
     const { brain, line, store } = this.deps;
     store.setScope({ key: opts.key, kind: opts.kind, ownerTurn: opts.ownerTurn });
+    this.raisedInTurn.delete(opts.key);
     const prompt = `${this.header(opts.key)}\n\n${opts.text}`;
     const run = during(this.deps.holds, `turn-${++this.turnCounter}`, () => brain.run({ key: opts.key, kind: opts.kind, text: prompt }));
     let acked = false;
@@ -298,6 +301,8 @@ export class Conductor {
       return;
     }
     for (const bubble of cleaned.bubbles) await this.say(bubble, proactive);
+    const raised = this.raisedInTurn.get(key);
+    if (raised && this.deps.approvals.get(raised)?.status === "pending") this.deps.approvals.markPrompted(raised);
   }
 
   /** Text the owner. Messages Peril starts on its own wait out quiet hours. */
@@ -321,7 +326,10 @@ export class Conductor {
 
   /** Called by the guard when a tool needs the owner's thumbs-up. */
   async requestApproval(approval: Approval, call?: { name: string; args: unknown; scope: string }): Promise<void> {
-    if (call) this.deps.store.rememberCall(approval.token, call);
+    if (call) {
+      this.deps.store.rememberCall(approval.token, call);
+      this.raisedInTurn.set(call.scope, approval.token);
+    }
     const id = await this.deps.line.text(`ok to ${approval.summary}? 👍 to go ahead`);
     if (id) this.deps.store.linkApproval(id, approval.token);
     this.deps.approvals.markPrompted(approval.token);

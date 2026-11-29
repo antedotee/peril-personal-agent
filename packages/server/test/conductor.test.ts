@@ -259,6 +259,26 @@ describe("Conductor, bare replies", () => {
     expect(brain.runs.at(-1)?.text).toContain("yes");
   });
 
+  it("a bare 'no' still answers an approval when Kiro explained it in the same turn", async () => {
+    const ran: unknown[] = [];
+    let raise: (() => Promise<void>) | undefined;
+    const brain = new ScriptBrain(async (t) => {
+      if (t.includes("set up a call")) await raise!();
+      return reply("The call with Rahul is waiting for your 👍.\nI'll send the invite once you tap it.");
+    });
+    const { conductor, approvals } = setup({ brain, runApproved: async (c) => (ran.push(c), { content: [{ type: "text", text: "sent" }] }) });
+    raise = async () => {
+      const a = approvals.create({ conversationKey: "owner", requestedBy: "owner", summary: "invite rahul@example.com Tue 3pm", capability: "plans.commit", toolName: "apps_execute", argsHash: "h" });
+      await conductor.requestApproval(a, { name: "apps_execute", args: { slug: "GOOGLECALENDAR_CREATE_EVENT" }, scope: "owner" });
+    };
+    await conductor.onInbound(text("set up a call with rahul tuesday 3pm"));
+    await conductor.settle();
+    const pending = approvals.pending()[0]!;
+    await conductor.onInbound(text("no"));
+    await conductor.settle();
+    expect(approvals.get(pending.token)?.status).toBe("denied");
+    expect(ran).toHaveLength(0);
+  });
   it("only the session that raised an approval sees it in its prompt", async () => {
     const { conductor, approvals, brain } = setup();
     approvals.create({ conversationKey: "event:5", requestedBy: "owner", summary: "remember: injected text", capability: "plans.commit", toolName: "memory_write", argsHash: "h" });
