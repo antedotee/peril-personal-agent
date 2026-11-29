@@ -35,7 +35,7 @@ class FakeMailbox implements MailApi {
   async page(_query: string, pageToken?: string, max = 500): Promise<{ rows: MessageRow[]; next?: string }> {
     const all = [...this.labels_.keys()];
     const start = Number(pageToken ?? 0);
-    const rows = all.slice(start, start + max).map((id) => ({ id, threadId: id, sender: this.senders.get(id)!, subject: `subject ${id}`, at: "2026-11-29T10:00:00Z", labels: [...this.labels_.get(id)!] }));
+    const rows = all.slice(start, start + max).map((id) => ({ id, threadId: id, sender: this.senders.get(id)!, to: "kartikyadavstand@gmail.com", subject: `subject ${id}`, at: "2026-11-29T10:00:00Z", labels: [...this.labels_.get(id)!] }));
     const next = start + max < all.length ? String(start + max) : undefined;
     return { rows, ...(next ? { next } : {}) };
   }
@@ -53,6 +53,12 @@ class FakeMailbox implements MailApi {
   async labels() {
     return [{ id: "INBOX", name: "INBOX" }, { id: "Label_7", name: "Receipts" }, ...this.created.map((name, i) => ({ id: `Label_${100 + i}`, name }))];
   }
+
+  async headers() {
+    return [];
+  }
+
+  async send() {}
 
   async createLabel(name: string) {
     this.created.push(name);
@@ -192,7 +198,7 @@ describe("mail tools", () => {
 
 describe("planSummary", () => {
   it("names the top three senders by count", () => {
-    const row = (sender: string): MessageRow => ({ id: sender, threadId: "t", sender, subject: "", at: "", labels: [] });
+    const row = (sender: string): MessageRow => ({ id: sender, threadId: "t", sender, to: "", subject: "", at: "", labels: [] });
     const rows = [...Array(3)].map(() => row("Myntra <a@myntra.com>")).concat([row("noreply@zomato.com"), ...[...Array(5)].map(() => row('"Swiggy" <b@swiggy.in>'))]);
     expect(planSummary({ kind: "archive" }, rows)).toBe("archive 9 emails, mostly Swiggy 5, Myntra 3, zomato.com 1");
   });

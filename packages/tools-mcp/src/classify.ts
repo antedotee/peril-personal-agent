@@ -2,6 +2,7 @@ import type { Capability } from "@peril/core";
 import { classifyAppCall } from "./apps.js";
 import { FREE_PLAN_SIZE } from "./mail.js";
 import type { MailPlanStore } from "./mail-plans.js";
+import type { UnsubPlanStore } from "./unsubscribe.js";
 import type { CallTraits, Classifier } from "./guard.js";
 
 type Row = Omit<CallTraits, "capabilities">;
@@ -20,6 +21,8 @@ const ROWS: Readonly<Record<string, Row>> = {
   browser_submit: { ...PLAIN, sideEffect: true },
   mail_search: { ...PLAIN, taints: true, source: "gmail" },
   mail_organize_plan: { ...PLAIN, taints: true, source: "gmail" },
+  mail_senders: { ...PLAIN, taints: true, source: "gmail" },
+  mail_unsubscribe_plan: { ...PLAIN, taints: true, source: "gmail" },
   // Lasting writes that outside text could have shaped: the owner confirms them in a tainted session.
   memory_write: { ...PLAIN, askWhenTainted: true },
   journal_append: { ...PLAIN, askWhenTainted: true },
@@ -50,7 +53,7 @@ function confirmText(name: string, args: unknown): string | undefined {
   }
 }
 
-export function makeClassifier(opts: { toolkits: readonly string[]; mailPlans?: MailPlanStore }): Classifier {
+export function makeClassifier(opts: { toolkits: readonly string[]; mailPlans?: MailPlanStore; unsubPlans?: UnsubPlanStore }): Classifier {
   return ({ name, args, tool }) => {
     const refuseIn = EVENT_TOOLS.has(name) ? undefined : (["event"] as const);
     if (name === "mail_organize_apply") {
@@ -58,6 +61,12 @@ export function makeClassifier(opts: { toolkits: readonly string[]; mailPlans?: 
       const big = !plan || plan.messageIds.length > FREE_PLAN_SIZE;
       const capabilities: Capability[] = big ? ["email.read", "plans.commit"] : ["email.read"];
       return { ...PLAIN, capabilities, askUnlessOwnerTurn: true, ...(plan ? { approvalText: plan.summary } : {}), ...(refuseIn ? { refuseIn } : {}) };
+    }
+    if (name === "mail_unsubscribe_apply") {
+      const plan = opts.unsubPlans?.get(field(args, "planId"));
+      const emails = plan?.senders.some((s) => s.method.kind === "mailto") ?? true;
+      const capabilities: Capability[] = ["email.read", "plans.commit", ...(emails ? (["email.send"] as const) : [])];
+      return { ...PLAIN, capabilities, taints: true, source: "unsubscribe links", ...(plan ? { approvalText: plan.summary } : {}), ...(refuseIn ? { refuseIn } : {}) };
     }
     const base = name === "apps_execute" ? classifyAppCall(args, opts.toolkits) : { ...(ROWS[name] ?? PLAIN), capabilities: [...tool.spec.meta.capabilities] as Capability[] };
     const approvalText = confirmText(name, args);

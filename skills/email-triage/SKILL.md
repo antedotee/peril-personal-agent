@@ -64,12 +64,17 @@ are refused whatever the owner says. When he asks to delete, archive instead and
 say so in one line.
 
 ## Unsubscribe and cancel
-
-1. Prefer the Gmail unsubscribe metadata or the list-unsubscribe link in the
-   message. `web_fetch` works for plain unsubscribe links.
-2. If the link opens a page that needs clicks, use the desktop (skill
-   `browser-errands`), click through, and confirm with a screenshot that the
-   page says you are unsubscribed.
+1. Find the junk with `mail_senders` (default: promotions, last 90 days). It marks a
+   sender JUNK only when it sent at least 4, under 20% were opened, and Kartik never
+   wrote to it, starred it, or saved it in memory. Propose those, in one short text.
+   Never propose a sender marked keep without saying why it is kept.
+2. When Kartik picks, call `mail_unsubscribe_plan` with the addresses (and
+   `archive: true` if he wants their mail out of the inbox), then
+   `mail_unsubscribe_apply`. It always waits for his thumbs-up, and the runtime texts
+   him every sender and how each will be left.
+3. A sender that "needs a click on their site" comes back with its link. Use the
+   browser (skill `browser-errands`), and confirm the page says unsubscribed. A sender
+   with no link: offer a Gmail filter that skips the inbox instead.
 3. Cancelling a paid subscription: find the account page, and when it asks to
    log in, a live takeover (ask the owner to open the agent-browser stream) with reason "Log in to cancel the Acme
    subscription". Walk the cancellation flow after the owner hands back. Read

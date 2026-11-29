@@ -19,6 +19,7 @@ export interface MessageRow {
   id: string;
   threadId: string;
   sender: string;
+  to: string;
   subject: string;
   at: string;
   labels: string[];
@@ -30,6 +31,8 @@ export interface MailApi {
   batchModify(ids: string[], add: string[], remove: string[]): Promise<void>;
   labels(): Promise<Array<{ id: string; name: string }>>;
   createLabel(name: string): Promise<{ id: string; name: string }>;
+  headers(messageId: string): Promise<Array<{ name: string; value: string }>>;
+  send(to: string, subject: string, body: string): Promise<void>;
 }
 
 export function composioMail(opts: { transport: ComposioTransport; userId: string }): MailApi {
@@ -46,6 +49,7 @@ export function composioMail(opts: { transport: ComposioTransport; userId: strin
         id: String(m.messageId ?? ""),
         threadId: String(m.threadId ?? ""),
         sender: String(m.sender ?? ""),
+        to: String(m.to ?? ""),
         subject: String(m.subject ?? ""),
         at: String(m.messageTimestamp ?? ""),
         labels: Array.isArray(m.labelIds) ? m.labelIds.map(String) : [],
@@ -64,6 +68,14 @@ export function composioMail(opts: { transport: ComposioTransport; userId: strin
     async createLabel(name) {
       const data = await run("GMAIL_CREATE_LABEL", { label_name: name });
       return { id: String(data.id ?? ""), name: String(data.name ?? name) };
+    },
+    async headers(messageId) {
+      const data = await run("GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", { message_id: messageId, format: "metadata" });
+      const list = (data.payload as { headers?: unknown } | undefined)?.headers;
+      return Array.isArray(list) ? (list as Array<Record<string, unknown>>).map((h) => ({ name: String(h.name ?? ""), value: String(h.value ?? "") })) : [];
+    },
+    async send(to, subject, body) {
+      await run("GMAIL_SEND_EMAIL", { recipient_email: to, subject, body });
     },
   };
 }
@@ -99,7 +111,7 @@ function shortLabels(labels: readonly string[]): string {
   return out.join(" ");
 }
 
-async function collect(api: MailApi, query: string, cap: number): Promise<{ rows: MessageRow[]; more: boolean }> {
+export async function collect(api: MailApi, query: string, cap: number): Promise<{ rows: MessageRow[]; more: boolean }> {
   const rows: MessageRow[] = [];
   let token: string | undefined;
   do {
