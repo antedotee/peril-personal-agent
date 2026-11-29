@@ -44,13 +44,27 @@ function hourRange(raw: string | undefined, fallback: { start: number; end: numb
   return { start: Number(m[1]) % 24, end: Number(m[2]) % 24 };
 }
 
+/** A gateway URL is used on every app call and every wake, so a placeholder must stop the boot, not fail later. */
+function httpsUrl(name: string, raw: string | undefined): string | undefined {
+  const value = raw?.trim();
+  if (!value) return undefined;
+  let url: URL | undefined;
+  try {
+    url = new URL(value);
+  } catch {
+    url = undefined;
+  }
+  if (url?.protocol !== "https:") throw new Error(`${name} must be an https:// URL, got "${value.slice(0, 40)}". Copy gateway_base_url from curl -s https://api.sprites.dev/v1/gateway/list inside the Sprite.`);
+  return value.replace(/\/+$/, "");
+}
+
 export function loadEnv(env: NodeJS.ProcessEnv = process.env): PerilEnv {
   const dataDir = env.PERIL_DATA_DIR ?? path.join(process.cwd(), ".peril");
   const secret = (name: string) => readSecret(dataDir, name) ?? env[`PERIL_${name.toUpperCase().replace(/-/g, "_")}`];
   const photonSecret = secret("photon-project-secret");
   const photonWebhook = secret("photon-webhook-secret");
-  const composioGateway = env.PERIL_COMPOSIO_GATEWAY;
-  const cronGateway = env.PERIL_CRONJOB_GATEWAY;
+  const composioGateway = httpsUrl("PERIL_COMPOSIO_GATEWAY", env.PERIL_COMPOSIO_GATEWAY);
+  const cronGateway = httpsUrl("PERIL_CRONJOB_GATEWAY", env.PERIL_CRONJOB_GATEWAY);
   const socket = env.PERIL_SPRITE_SOCKET ?? (fs.existsSync("/.sprite/api.sock") ? "/.sprite/api.sock" : undefined);
   return {
     dataDir,

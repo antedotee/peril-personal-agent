@@ -2,6 +2,7 @@
  * `bun run doctor`: one line per integration, with the next step when something is missing.
  * Runs inside the Sprite. Prints no secret values.
  */
+import { GOOGLE_RULES, GOOGLE_TOOLKITS } from "@peril/tools-mcp";
 import { loadEnv } from "./env.js";
 
 type Check = { name: string; run: () => Promise<{ ok: boolean; detail: string }> };
@@ -14,6 +15,21 @@ async function sh(cmd: string[]): Promise<{ code: number; out: string }> {
   } catch (error) {
     return { code: 127, out: error instanceof Error ? error.message : String(error) };
   }
+}
+
+async function getJson(url: string): Promise<{ ok: true; body: unknown } | { ok: false; detail: string }> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return { ok: false, detail: `${res.status} ${(await res.text()).slice(0, 160)}` };
+    return { ok: true, body: await res.json() };
+  } catch (error) {
+    return { ok: false, detail: error instanceof Error ? error.message : String(error) };
+  }
+}
+
+function itemsOf(body: unknown): Array<Record<string, unknown>> {
+  const items = typeof body === "object" && body !== null ? (body as { items?: unknown }).items : undefined;
+  return Array.isArray(items) ? (items as Array<Record<string, unknown>>) : [];
 }
 
 const env = loadEnv();
@@ -57,8 +73,39 @@ const checks: Check[] = [
       }
     },
   },
-  { name: "composio", run: async () => (env.composio ? { ok: true, detail: env.composio.gatewayUrl } : { ok: false, detail: "create the Composio connector, then set PERIL_COMPOSIO_GATEWAY" }) },
-  { name: "cron-job.org", run: async () => (env.cronJob ? { ok: true, detail: env.cronJob.gatewayUrl } : { ok: false, detail: "create a Custom API connector for https://api.cron-job.org, then set PERIL_CRONJOB_GATEWAY" }) },
+  {
+    name: "composio",
+    run: async () => {
+      if (!env.composio) return { ok: false, detail: "create the Composio connector, then set PERIL_COMPOSIO_GATEWAY" };
+      const { gatewayUrl, userId, toolkits } = env.composio;
+      const res = await getJson(`${gatewayUrl}/api/v3.1/connected_accounts?user_ids=${encodeURIComponent(userId)}&limit=100`);
+      if (!res.ok) return { ok: false, detail: `connected accounts -> ${res.detail}` };
+      const active = new Set(itemsOf(res.body).filter((i) => i.status === "ACTIVE").map((i) => String((i.toolkit as { slug?: unknown } | undefined)?.slug ?? "")));
+      const missing = toolkits.filter((t) => !active.has(t.toLowerCase()));
+      return missing.length ? { ok: false, detail: `no active connection for ${missing.join(", ")} (user ${userId})` } : { ok: true, detail: `active: ${toolkits.join(", ")}` };
+    },
+  },
+  {
+    name: "google tool table",
+    run: async () => {
+      if (!env.composio) return { ok: false, detail: "Composio is not configured" };
+      const unknown: string[] = [];
+      for (const kit of env.composio.toolkits.filter((t) => GOOGLE_TOOLKITS.has(t.toLowerCase()))) {
+        const res = await getJson(`${env.composio.gatewayUrl}/api/v3.1/tools?toolkit_slug=${kit.toLowerCase()}&limit=500`);
+        if (!res.ok) return { ok: false, detail: `${kit} catalog -> ${res.detail}` };
+        for (const item of itemsOf(res.body)) if (typeof item.slug === "string" && !GOOGLE_RULES.has(item.slug)) unknown.push(item.slug);
+      }
+      return unknown.length ? { ok: false, detail: `refused until they get a row in google-rules.ts: ${unknown.join(", ")}` } : { ok: true, detail: "every live Google tool has a row" };
+    },
+  },
+  {
+    name: "cron-job.org",
+    run: async () => {
+      if (!env.cronJob) return { ok: false, detail: "create a Custom API connector for https://api.cron-job.org, then set PERIL_CRONJOB_GATEWAY" };
+      const res = await getJson(`${env.cronJob.gatewayUrl}/jobs`);
+      return res.ok ? { ok: true, detail: `${((res.body as { jobs?: unknown[] }).jobs ?? []).length} job(s)` } : { ok: false, detail: `jobs -> ${res.detail}` };
+    },
+  },
   { name: "tick key", run: async () => (env.tickKey ? { ok: true, detail: "set" } : { ok: false, detail: "rerun setup.sh to generate secrets/tick-key" }) },
   { name: "sprite tasks api", run: async () => (env.spriteSocket ? { ok: true, detail: env.spriteSocket } : { ok: false, detail: "not inside a Sprite; holds are disabled" }) },
 ];
