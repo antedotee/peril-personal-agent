@@ -14,8 +14,16 @@ export type Verdict = "allow" | "reject";
 
 const RISKY: ReadonlySet<ToolKind> = new Set(["edit", "delete", "move", "execute"]);
 
-export function permissionFor(opts: { session: SessionKind; tainted: boolean; toolKind: ToolKind; fromPerilMcp: boolean; appsConnected?: boolean }): Verdict {
-  if (opts.fromPerilMcp) return "allow";
+/** Kiro loads a skill from the workspace with a tool call titled like this, and sends no kind. */
+const SKILL_LOAD = /^Load skill: [A-Za-z0-9_-]{1,64}$/;
+
+/** Reading one of Peril's own skills is read-only and is how Kiro follows its playbooks. */
+export function isSkillLoad(title: string): boolean {
+  return SKILL_LOAD.test(title.trim());
+}
+
+export function permissionFor(opts: { session: SessionKind; tainted: boolean; toolKind: ToolKind; fromPerilMcp: boolean; appsConnected?: boolean; skillLoad?: boolean }): Verdict {
+  if (opts.fromPerilMcp || opts.skillLoad) return "allow";
   // An event session reacts to text someone else wrote. It may think and call Peril's tools, nothing of Kiro's own.
   if (opts.session === "event") return opts.toolKind === "think" ? "allow" : "reject";
   if (!RISKY.has(opts.toolKind)) return "allow";

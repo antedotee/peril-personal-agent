@@ -4,7 +4,7 @@
  * session id on disk, so a cold wake resumes it with `session/load`.
  */
 import { JsonRpcPeer, RpcError } from "./jsonrpc.js";
-import { isPerilToolTitle, permissionFor, toolKindOf, type SessionKind } from "./permissions.js";
+import { isPerilToolTitle, permissionFor, toolKindOf, type SessionKind, isSkillLoad } from "./permissions.js";
 
 export interface AgentProcess {
   stdin: { write(line: string): void };
@@ -239,6 +239,7 @@ export class Brain {
       toolKind,
       fromPerilMcp: isPerilToolTitle(title, this.config.perilToolNames),
       appsConnected: this.config.appsConnected ?? false,
+      skillLoad: isSkillLoad(title),
     });
     if (verdict === "reject") process.stderr.write(`peril: refused Kiro tool "${title.slice(0, 80)}" kind=${String(p.toolCall?.kind)} session=${live?.kind ?? "unknown"}\n`);
     const wanted = verdict === "allow" ? "allow_once" : "reject_once";
