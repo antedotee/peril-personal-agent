@@ -29,6 +29,7 @@ export interface PerilEnv {
   quietHours: { start: number; end: number };
   briefingCron: string;
   nightlyCron: string;
+  weeklyReviewCron: string;
   /** Use the Sprites Tasks API on /.sprite/api.sock. Off outside a Sprite. */
   spriteSocket: string | undefined;
 }
@@ -94,6 +95,7 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): PerilEnv {
     quietHours: hourRange(env.PERIL_QUIET_HOURS, { start: 21, end: 8 }),
     briefingCron: env.PERIL_BRIEFING_CRON ?? "30 8 * * *",
     nightlyCron: env.PERIL_NIGHTLY_CRON ?? "0 3 * * *",
+    weeklyReviewCron: env.PERIL_WEEKLY_REVIEW_CRON ?? "0 10 * * 0",
     spriteSocket: socket,
   };
 }

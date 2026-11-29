@@ -53,6 +53,8 @@ export interface ConductorDeps {
   takeSkippedMail?: () => string;
   /** Lines worked out in code for the morning brief: what is due, who is waiting, what is pending. */
   briefingNotes?: (now: Date) => Promise<string>;
+  /** Facts worked out in code for the weekly life-admin review: the ledger, open threads, check-in rate. */
+  reviewNotes?: (now: Date) => Promise<string>;
   /** Lines for the nightly memory review: how check-ins and approvals went. */
   nightlyNotes?: (now: Date) => string;
   /** Counts Peril's own texts and whether Kartik answers them. */
@@ -600,6 +602,12 @@ export class Conductor {
     const prompt = entry.prompt.trim();
     if (prompt.toLowerCase().startsWith(SAY_PREFIX)) {
       await this.say(prompt.slice(SAY_PREFIX.length).trim(), "requested");
+      return;
+    }
+    if (entry.name === "weekly-review") {
+      // A goal review needs the strongest model, so it runs as a deep task, not a chat turn.
+      const notes = this.deps.reviewNotes ? await this.deps.reviewNotes(this.now()).catch((e: unknown) => (this.logError("review notes", e), "")) : "";
+      this.startDeepTask({ brief: `[scheduled: weekly-review] ${prompt}${notes}`, tainted: false });
       return;
     }
     if (entry.name === "nightly") {

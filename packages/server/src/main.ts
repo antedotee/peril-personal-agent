@@ -220,6 +220,19 @@ conductor = new Conductor({
     if (stale.length) parts.push(`still waiting for his 👍: ${stale.map((a) => a.summary).join("; ")}`);
     return parts.length ? `\n[worked out in code, no tool call needed: ${parts.join(" | ")}]` : "";
   },
+  reviewNotes: async (now) => {
+    const parts: string[] = [];
+    const items = ledger.list();
+    if (items.length) parts.push(`ledger (${items.length} open): ${items.slice(0, 30).map((i) => `${i.id} ${i.kind} ${i.title}${i.amount !== undefined ? ` ${i.currency ?? "INR"} ${i.amount}` : ""}${i.due ? ` due ${i.due}` : ""}${i.every ? ` every ${i.every}` : ""}`).join("; ")}`);
+    else parts.push("the ledger is empty: run money_scan first");
+    if (mailApi && env.owner.email) {
+      const waiting = await waitingOnKartik(mailApi, env.owner.email, now, 14).catch(() => []);
+      if (waiting.length) parts.push(`threads with no reply from Kartik in 14 days: ${waiting.map(waitingLine).join("; ")}`);
+    }
+    const c = checkins.summary(now);
+    if (c) parts.push(c);
+    return `\n[worked out in code: ${parts.join(" | ")}]`;
+  },
   nightlyNotes: (now) => {
     const c = checkins.summary(now);
     return c ? `\n[${c} Use this to tune what is worth a text.]` : "";
@@ -247,6 +260,7 @@ conductor = new Conductor({
 for (const seed of [
   { name: "briefing", cron: env.briefingCron, prompt: "Morning briefing. Follow the daily-brief skill: today's calendar, mail that needs Kartik, what is due from the ledger, people waiting on him, and approvals still open. Lead with what needs him; send NOTHING if nothing does." },
   { name: "nightly", cron: env.nightlyCron, prompt: "Nightly review (dreaming). Read today's journal, memory and the ledger. Keep MEMORY.md short: merge duplicates, drop facts whose date has passed, and turn what Kartik approved, turned down or corrected into one-line rules about what he wants. Close ledger items the journal shows are paid or cancelled. Propose at most 3 memory changes as one short text the owner can thumbs-up, or reply NOTHING." },
+  { name: "weekly-review", cron: env.weeklyReviewCron, prompt: "Weekly life-admin review. Follow the weekly-review skill: look for money Kartik is wasting, renewals worth switching, loose ends and deadlines, and send at most three suggestions he can answer with a 👍 or a no, or reply NOTHING." },
 ]) {
   const existing = scheduler.list().find((e) => e.name === seed.name);
   // A new release can change what the built-in jobs do; keep the job, replace its prompt.

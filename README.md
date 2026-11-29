@@ -86,6 +86,7 @@ To turn on voice memos, install `ffmpeg` and whisper.cpp on the Sprite, and put 
 - Tap 👍 on an approval text to let it go ahead, or 👎 to stop it. A plain "yes" or "no" works too.
 - Text `/fresh` to start a new chat session. Memory carries over.
 - Ask "what am I paying for" or "find my subscriptions". Peril scans your mail for receipts, renewals and bills, keeps them in a ledger, and the morning brief tells you a few days before each one is due, along with people still waiting on a reply from you.
+- Every Sunday at 10am Peril reviews your subscriptions, renewals and open threads on its strongest model and texts at most three suggestions, or nothing. Set `PERIL_WEEKLY_REVIEW_CRON` to move it.
 - Say "get to know me" once. Peril reads your sent mail, calendar and receipts, and proposes what to remember in one approval.
 - When a site asks you for a login code, text the code to Peril. Peril types it into the page, and Kiro never sees it.
 - When a site needs your password, a payment or a CAPTCHA, Peril texts you a link to its browser. Open it on your phone, tap a field, type in the box at the bottom, and tap Done. The link works for 15 minutes. Peril never pays for anything: at checkout it stops and hands you the screen.

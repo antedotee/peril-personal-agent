@@ -451,3 +451,19 @@ describe("Conductor, urgent alerts", () => {
     expect(texts(line)).toEqual(["urgent: flight at 6am cancelled"]);
   });
 });
+
+describe("Conductor, weekly review", () => {
+  it("runs the weekly review as a deep task with the notes worked out in code", async () => {
+    const now = new Date("2026-12-06T04:30:00Z");
+    const brain = new ScriptBrain(() => reply("NOTHING"));
+    const base = setup({ brain, now: () => now });
+    const conductor = new Conductor({ ...(base.conductor as unknown as { deps: ConstructorParameters<typeof Conductor>[0] }).deps, reviewNotes: async () => "\n[worked out in code: ledger (1 open): L1 subscription Hotstar]" });
+    base.scheduler.create({ name: "weekly-review", cron: "0 10 * * 0", prompt: "Weekly life-admin review.", tz: "Asia/Kolkata", enabled: true, nextRunAt: "2026-12-06T04:30:00Z" });
+    await conductor.onTick();
+    await conductor.settle();
+    const run = brain.runs.find((r) => r.text.includes("weekly-review"));
+    expect(run?.kind).toBe("deep");
+    expect(run?.text).toContain("L1 subscription Hotstar");
+    expect(base.line.texts()).toEqual([]);
+  });
+});
