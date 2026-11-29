@@ -26,7 +26,10 @@ assumption in the brief.
 2. Otherwise, `web_search` with 2 or 3 differently worded queries. Prefer primary sources:
    the company's own page, the paper, the filing, the official docs.
    `keenable_search` is also available when it is turned on.
-3. Use `web_fetch` for a source that still needs closer reading.
+3. Use `web_fetch` for a source that still needs closer reading. When it comes
+   back empty or garbled (JavaScript sites, shops, airlines), use
+   `firecrawl_read`, with a `prompt` when you only need a few facts.
+   `firecrawl_search` with `recency` finds fresh pages for prices and news.
    `keenable_fetch` is also available when it is turned on.
 4. Use the desktop (skill `browser-errands`) only when fetch fails: heavy
    JavaScript, maps, PDFs that need a viewer, interactive comparisons. Do not

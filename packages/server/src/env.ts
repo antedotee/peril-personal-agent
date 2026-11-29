@@ -20,6 +20,8 @@ export interface PerilEnv {
   photon: { projectId: string; projectSecret: string; webhookSecret: string } | undefined;
   composio: { gatewayUrl: string; userId: string; toolkits: string[] } | undefined;
   cronJob: { gatewayUrl: string } | undefined;
+  /** Firecrawl search and page reads, from secrets/firecrawl-api-key. */
+  firecrawl: { apiKey: string } | undefined;
   /** Shared secret in the /tick URL that cron-job.org calls. */
   tickKey: string | undefined;
   /** Shared secret for Composio trigger webhooks. */
@@ -63,6 +65,7 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): PerilEnv {
   const secret = (name: string) => readSecret(dataDir, name) ?? env[`PERIL_${name.toUpperCase().replace(/-/g, "_")}`];
   const photonSecret = secret("photon-project-secret");
   const photonWebhook = secret("photon-webhook-secret");
+  const firecrawlKey = secret("firecrawl-api-key");
   const composioGateway = httpsUrl("PERIL_COMPOSIO_GATEWAY", env.PERIL_COMPOSIO_GATEWAY);
   const cronGateway = httpsUrl("PERIL_CRONJOB_GATEWAY", env.PERIL_CRONJOB_GATEWAY);
   const socket = env.PERIL_SPRITE_SOCKET ?? (fs.existsSync("/.sprite/api.sock") ? "/.sprite/api.sock" : undefined);
@@ -85,6 +88,7 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): PerilEnv {
       ? { gatewayUrl: composioGateway, userId: env.PERIL_COMPOSIO_USER_ID ?? "default", toolkits: (env.PERIL_COMPOSIO_TOOLKITS ?? "gmail,googlecalendar").split(",").map((s) => s.trim()).filter(Boolean) }
       : undefined,
     cronJob: cronGateway ? { gatewayUrl: cronGateway } : undefined,
+    firecrawl: firecrawlKey ? { apiKey: firecrawlKey } : undefined,
     tickKey: secret("tick-key"),
     composioWebhookSecret: secret("composio-webhook-secret"),
     quietHours: hourRange(env.PERIL_QUIET_HOURS, { start: 21, end: 8 }),

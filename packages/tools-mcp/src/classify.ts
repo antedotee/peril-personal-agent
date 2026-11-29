@@ -17,6 +17,8 @@ const EVENT_TOOLS: ReadonlySet<string> = new Set(["memory_read", "memory_search"
 const ROWS: Readonly<Record<string, Row>> = {
   web_fetch: { ...PLAIN, taints: true, source: "web" },
   web_search: { ...PLAIN, taints: true, source: "web search" },
+  firecrawl_search: { ...PLAIN, taints: true, source: "firecrawl search" },
+  firecrawl_read: { ...PLAIN, taints: true, source: "web page" },
   browser_open: { ...PLAIN, taints: true, source: "web page" },
   browser_snapshot: { ...PLAIN, taints: true, source: "web page" },
   browser_submit: { ...PLAIN, sideEffect: true },

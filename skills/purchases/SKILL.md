@@ -18,8 +18,10 @@ and memory for the last order and offer to repeat it.
 
 ## Compare
 
-1. `web_search` the product plus "price". `web_fetch` two or three merchant
-   pages. Prefer merchants the owner has used (memory) and `allowedMerchants`.
+1. `firecrawl_search` the product plus "price" (country IN), then
+   `firecrawl_read` two or three merchant pages with a `prompt` for price,
+   delivery date, seller and stock. Fall back to `web_search` and `web_fetch`
+   when Firecrawl's credits are used up. Prefer merchants the owner has used (memory) and `allowedMerchants`.
    Skip `blockedMerchants` without comment unless asked.
 2. Record for each: price, shipping, tax if shown, delivery date, return
    policy. The number you report is the total to the door.

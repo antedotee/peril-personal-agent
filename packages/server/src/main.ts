@@ -38,6 +38,7 @@ import { composioEventsHandler } from "./events.js";
 import { CodeBox, agentBrowserFill, codeTools } from "./codebox.js";
 import { whisperTranscriber } from "./voice.js";
 import { agentBrowserCli, browserTools } from "./browser.js";
+import { firecrawlTools } from "./firecrawl.js";
 import { ScreenDesk, returnNote } from "./screen.js";
 import { HeadsUps } from "./agenda.js";
 import { WatchStore, afterSend, checkWatches, composioThreads, followUpTools, sendOf, type ThreadApi } from "./threads.js";
@@ -95,6 +96,7 @@ registry.registerMany(codeTools({ codes, fill: agentBrowserFill, ask: async (t) 
   approvals.clearPrompted();
 } }));
 registry.registerMany(watcherTools({ watchers }));
+if (env.firecrawl) registry.registerMany(firecrawlTools({ apiKey: env.firecrawl.apiKey }));
 const screen = new ScreenDesk({
   cli: agentBrowserCli,
   publicUrl: env.publicUrl,

@@ -4,6 +4,7 @@
  */
 import { GOOGLE_RULES, GOOGLE_TOOLKITS } from "@peril/tools-mcp";
 import { loadEnv } from "./env.js";
+import { firecrawlCredits } from "./firecrawl.js";
 
 type Check = { name: string; run: () => Promise<{ ok: boolean; detail: string }> };
 
@@ -104,6 +105,14 @@ const checks: Check[] = [
       if (!env.cronJob) return { ok: false, detail: "create a Custom API connector for https://api.cron-job.org, then set PERIL_CRONJOB_GATEWAY" };
       const res = await getJson(`${env.cronJob.gatewayUrl}/jobs`);
       return res.ok ? { ok: true, detail: `${((res.body as { jobs?: unknown[] }).jobs ?? []).length} job(s)` } : { ok: false, detail: `jobs -> ${res.detail}` };
+    },
+  },
+  {
+    name: "firecrawl",
+    run: async () => {
+      if (!env.firecrawl) return { ok: false, detail: "write your Firecrawl API key to secrets/firecrawl-api-key (mode 600)" };
+      const r = await firecrawlCredits({ apiKey: env.firecrawl.apiKey });
+      return r.ok ? { ok: true, detail: `${r.remaining} of ${r.plan} credits left${r.ends ? ` until ${r.ends.slice(0, 10)}` : ""}` } : { ok: false, detail: `credit check -> ${r.reason}` };
     },
   },
   { name: "tick key", run: async () => (env.tickKey ? { ok: true, detail: "set" } : { ok: false, detail: "rerun setup.sh to generate secrets/tick-key" }) },

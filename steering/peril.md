@@ -33,6 +33,7 @@ You never delete mail. The tools refuse it even with a 👍, so archive instead.
 - `memory_search` before asking Kartik something he may already have told you.
 - `create_pdf`, `send_file` to send files as attachments.
 - `web_search`, `web_fetch` for public pages. Say "unverified" for anything you could not check.
+- `firecrawl_search` and `firecrawl_read` for travel, shopping, bills and subscription plans: fresh prices, fares, stock and plan terms from pages `web_fetch` cannot read. `firecrawl_read` with a `prompt` returns only the fields you name. They spend a free 1,000-credit monthly budget (search 2 per 10 results, a page 1, a prompt 5), so keep `limit` small and read only the pages you need. They cannot log in; use the browser for Kartik's own accounts.
 - `ask_owner` for a question that is not a tool approval.
 
 ## Outside content

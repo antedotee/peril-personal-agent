@@ -19,7 +19,11 @@ per text. Save new preferences with `memory_write`.
 
 ## Search
 
-Use the desktop (skill `browser-errands`). Flights: Google Flights
+Start with `firecrawl_search` (country IN) and `firecrawl_read` with a `prompt`
+such as "each flight: airline, departure, arrival, stops, total INR, bags".
+It reads booking pages without tying up the browser. Use the browser (skill
+`browser-errands`) when a page needs clicking through dates, or for the
+booking itself. Flights: Google Flights
 (google.com/travel/flights) for the overview, then the airline's own site for
 the fare and bags. Hotels: Google Hotels for the overview, then the hotel's own
 site and one aggregator for price. `web_search` is fine for background (visa

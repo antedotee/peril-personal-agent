@@ -79,7 +79,9 @@ say so in one line.
 3. A sender that "needs a click on their site" comes back with its link. Use the
    browser (skill `browser-errands`), and confirm the page says unsubscribed. A sender
    with no link: offer a Gmail filter that skips the inbox instead.
-4. Cancelling a paid subscription: find the account page, and when it asks to
+4. Cancelling a paid subscription: `firecrawl_search` for the service's own
+   cancellation help page and `firecrawl_read` it for the steps and any notice
+   period, then find the account page, and when it asks to
    log in, call `browser_handover` with reason "Log in to cancel the Acme
    subscription". Walk the cancellation flow after the owner hands back. Read
    the final confirmation and save a screenshot to `workspace/email/`.

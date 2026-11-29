@@ -17,6 +17,7 @@ Every piece has a free tier. Peril is built to stay inside them.
 | Wake-ups | cron-job.org, through a Sprites Custom API connector | 100 API calls a day |
 | Browser | agent-browser on the Sprite | Free |
 | Search | Built-in DuckDuckGo `web_search` | Free |
+| Prices, fares and plan pages | Firecrawl `firecrawl_search`, `firecrawl_read` | 1,000 credits a month, no card; stops when used up |
 | Memory | Markdown files and SQLite FTS5 on the Sprite | Free |
 | Voice memos | whisper.cpp on the Sprite | Free |
 
@@ -63,7 +64,11 @@ You need a Fly.io account, an iPhone, and a Kiro account from your org. Keep eve
 
 6. Connect cron-job.org for wake-ups. Create a free account and an API key. In the Sprites dashboard, add a **Custom API** connector with base URL `https://api.cron-job.org`, the API key, and auth method `header` with prefix `Bearer`. Put its gateway URL in `PERIL_CRONJOB_GATEWAY`.
 
-7. Rerun `setup.sh`, then check every integration:
+7. Optional, for travel, shopping and subscription pages: create a free [Firecrawl](https://www.firecrawl.dev) account and copy its API key. Write it from inside `sprite console -s peril`:
+	```sh
+	read -rs V && printf %s "$V" > ~/.peril/secrets/firecrawl-api-key && chmod 600 ~/.peril/secrets/firecrawl-api-key
+	```
+8. Rerun `setup.sh`, then check every integration:
 
 	```sh
 	sprite exec -s peril -- bash -lc '~/peril-personal-agent/deploy/sprite/setup.sh'
@@ -71,7 +76,7 @@ You need a Fly.io account, an iPhone, and a Kiro account from your org. Keep eve
 
 	The last section prints `bun run doctor`. Every line should start with `ok`.
 
-8. Text the Photon number from your iPhone. Peril marks the message read, reacts 👀, and answers.
+9. Text the Photon number from your iPhone. Peril marks the message read, reacts 👀, and answers.
 
 To turn on voice memos, install `ffmpeg` and whisper.cpp on the Sprite, and put a model at `~/.peril/models/ggml-base.bin`.
 
