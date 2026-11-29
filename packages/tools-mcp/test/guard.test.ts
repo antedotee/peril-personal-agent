@@ -73,6 +73,7 @@ function rig(opts: { root?: string; fail?: boolean; failStatus?: number } = {}):
     requestApproval: async (a, call) => {
       asked.push(a);
       calledFor.push(call);
+      approvals.markPrompted(a.token);
     },
   });
   return { guard, calls, asked, calledFor, approvals, scopes, root, watcherRuns };
@@ -187,6 +188,18 @@ describe("Guard", () => {
     expect(textOf(move)).toContain("Waiting");
     expect(r.asked).toHaveLength(1);
     expect(r.calls).toHaveLength(0);
+  });
+
+  it("texts a still-pending approval again when it is asked for after other texts", async () => {
+    const r = rig();
+    await r.guard.call({ name: "apps_execute", args: sendEmail, scope: "owner" });
+    r.approvals.markPrompted(r.asked[0]!.token);
+    await r.guard.call({ name: "apps_execute", args: sendEmail, scope: "owner" });
+    expect(r.asked).toHaveLength(1);
+    r.approvals.clearPrompted();
+    await r.guard.call({ name: "apps_execute", args: sendEmail, scope: "owner" });
+    expect(r.asked.map((a) => a.token)).toEqual([r.asked[0]!.token, r.asked[0]!.token]);
+    expect(r.approvals.pending()).toHaveLength(1);
   });
 
   it("never deletes mail, even after the owner approves", async () => {

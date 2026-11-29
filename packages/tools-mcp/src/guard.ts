@@ -163,12 +163,15 @@ export class Guard implements McpBackend {
           });
           audit.append({ kind: "approval", conversationKey: scope.key, principal: owner.id, detail: { token: approval.token, status: "pending", summary: describe, tool: opts.name } });
           await this.deps.requestApproval(approval, { name: opts.name, args, scope: scope.key });
+        } else if (this.deps.approvals.promptedToken() !== waiting.token) {
+          // Asked again after other texts: re-send the approval so a plain yes or no answers it.
+          await this.deps.requestApproval(waiting, { name: opts.name, args, scope: scope.key });
         }
         return {
           content: [
             {
               type: "text",
-              text: `Waiting for the owner's thumbs-up on: ${describe}. Peril has texted them the exact action. Do not call ${opts.name} again. Reply NOTHING and end your turn; when they tap 👍, Peril runs the call itself and tells you the result.`,
+              text: `Waiting for the owner's thumbs-up on: ${describe}. Peril has texted them the exact action, and a 👍 or a plain yes or no answers it. Do not call ${opts.name} again. Reply NOTHING and end your turn; when they answer, Peril runs the call itself and tells you the result.`,
             },
           ],
         };
