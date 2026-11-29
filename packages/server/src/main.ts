@@ -181,6 +181,11 @@ conductor = new Conductor({
   watchers,
   codes,
   runApproved: (call) => guard.call(call),
+  takeSkippedMail: () => {
+    const counts = JSON.parse(store.getValue("skipped-mail") ?? "{}") as Record<string, number>;
+    store.setValue("skipped-mail", undefined);
+    return Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([tab, n]) => `${tab} ${n}`).join(", ");
+  },
   ...(headsUps ? { headsUps: { sync: (now: Date) => headsUps!.sync(now), due: (now: Date) => headsUps!.due(now), nextDue: (now: Date) => headsUps!.nextDue(now) } } : {}),
   ...(threadApi ? { followUps: { check: (now: Date) => checkWatches({ store: watches, api: threadApi!, owner: env.owner.email ?? "", now }), nextDue: () => watches.nextDue() } } : {}),
   ...(() => {
@@ -242,12 +247,20 @@ const pub = publicApp({
             await conductor.onTick();
           })().catch((error: unknown) => audit.append({ kind: "error", detail: { message: `agenda refresh: ${error instanceof Error ? error.message : String(error)}` } }));
         },
-        onSkipped: (e) => audit.append({ kind: "inbound", detail: { appEvent: e.slug, skipped: true } }),
+        onSkipped: (e) => {
+          audit.append({ kind: "inbound", detail: { appEvent: e.slug, skipped: true } });
+          if (!e.slug.toUpperCase().startsWith("GMAIL_")) return;
+          const labels = Array.isArray(e.data.label_ids) ? e.data.label_ids.map(String) : [];
+          const tab = labels.find((l) => l.startsWith("CATEGORY_"))?.slice(9).toLowerCase() ?? "other";
+          const counts = JSON.parse(store.getValue("skipped-mail") ?? "{}") as Record<string, number>;
+          counts[tab] = (counts[tab] ?? 0) + 1;
+          store.setValue("skipped-mail", JSON.stringify(counts));
+        },
         onImportant: (e, why) => {
           const threadId = String(e.data.thread_id ?? e.data.threadId ?? "");
           const w = threadId ? watches.get(threadId) : undefined;
           if (w && (w.state === "watching" || w.state === "due")) watches.move(threadId, "replied");
-          return conductor.eventTurn({ id: e.id, source: e.slug, body: why.body, instruction: `New ${e.slug.toLowerCase().replace(/_/g, " ")} (${why.reason}). Decide whether Kartik needs to know now; if so, write one short text.` });
+          return conductor.eventTurn({ id: e.id, source: e.slug, body: why.body, instruction: why.instruction ?? `New ${e.slug.toLowerCase().replace(/_/g, " ")} (${why.reason}). Decide whether Kartik needs to know now; if so, write one short text.` });
         },
       })
     : undefined,

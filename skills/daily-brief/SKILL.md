@@ -27,8 +27,10 @@ the gap unless the owner has asked for it before.
    summary, or `?format=j1` for the high, low and rain chance. City from memory.
 2. Calendar: `calendar_agenda` for today. Note the first event's
    time, anything with a location that needs travel, and video calls.
-3. Mail: unread since yesterday evening that needs a reply or decision (skill
-   `email-triage`, read step only). Count the rest.
+3. Mail: `mail_search` for unread since yesterday evening that needs a reply or
+   decision (skill `email-triage`, read step only). The prompt may carry the count
+   of mail that came in without a ping, by tab; give it as one line ("40
+   promotions, 12 updates") and offer to archive or unsubscribe.
 4. Open threads: `memory_read` and yesterday's journal for things you are
    waiting on (a reply from Sam's Peril, a delivery, a booking hold).
 5. Approvals: anything you asked the owner that is still unanswered. Repeat

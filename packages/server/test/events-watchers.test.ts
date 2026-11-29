@@ -11,6 +11,16 @@ const now = new Date("2026-11-26T08:00:00Z");
 const memory = "# Memory\n- Rahul Sharma (rahul@acme.in) is Kartik's cofounder.\n";
 
 describe("Composio events", () => {
+  it("stays quiet about Kartik's own calendar changes and speaks up for invites and others' changes", () => {
+    const now = new Date("2026-11-29T12:00:00Z");
+    const cal = (slug: string, organizer: string, start: string) => importanceOf({ id: "c", slug, data: { summary: "Sync", event_id: "e1", organizer_email: organizer, start_time: start } }, { memory: "", now, owner: "kartik@gmail.com" });
+    expect(cal("GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_CREATED_TRIGGER", "kartik@gmail.com", "2026-11-29T13:30:00Z")).toBeUndefined();
+    expect(cal("GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_UPDATED_TRIGGER", "kartik@gmail.com", "2026-11-29T13:30:00Z")).toBeUndefined();
+    expect(cal("GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_CREATED_TRIGGER", "rahul@acme.in", "2026-12-05T10:00:00Z")?.instruction).toContain("calendar_respond");
+    expect(cal("GOOGLECALENDAR_EVENT_CANCELED_DELETED_TRIGGER", "lena@acme.com", "2026-11-30T05:00:00Z")?.reason).toContain("cancelled");
+    expect(cal("GOOGLECALENDAR_GOOGLE_CALENDAR_EVENT_UPDATED_TRIGGER", "lena@acme.com", "2026-12-04T05:00:00Z")).toBeUndefined();
+    expect(cal("GOOGLECALENDAR_ATTENDEE_RESPONSE_CHANGED_TRIGGER", "kartik@gmail.com", "2026-11-30T05:00:00Z")?.reason).toContain("guest answered");
+  });
   it("wakes Kiro for a reply on a watched thread from someone Peril does not know", () => {
     const event = { id: "e1", slug: "GMAIL_NEW_GMAIL_MESSAGE", data: { sender: "Rahul <rahul@new.in>", subject: "Re: coffee", thread_id: "t1", message_text: "Thursday works" } };
     const watched = (id: string) => (id === "t1" ? { purpose: "scheduling", subject: "coffee" } : undefined);
@@ -43,11 +53,6 @@ describe("Composio events", () => {
     expect(mail("Someone <someone@x.com>", "hello")).toBeUndefined();
   });
 
-  it("wakes Kiro for a calendar change starting within a day only", () => {
-    const cal = (start: string) => importanceOf({ id: "1", slug: "GOOGLECALENDAR_EVENT_CREATED", data: { summary: "sync", start: { dateTime: start } } }, { memory, now });
-    expect(cal("2026-11-26T12:00:00Z")).toBeDefined();
-    expect(cal("2026-11-29T12:00:00Z")).toBeUndefined();
-  });
 });
 
 describe("watchers", () => {

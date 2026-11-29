@@ -39,7 +39,9 @@ export function parseComposio(body: string, id: string): AppEvent | undefined {
 }
 
 /** Why an event deserves a model call, or undefined when it doesn't. */
-export type Importance = { reason: string; body: string } | undefined;
+export type Importance = { reason: string; body: string; instruction?: string } | undefined;
+
+const DAY_MS = 24 * 60 * 60 * 1000;
 
 const URGENT = /\b(urgent|asap|today|tomorrow|deadline|overdue|invoice|payment due|cancel+ed|rescheduled?|interview|offer)\b/i;
 const NOISE = /\b(newsletter|unsubscribe|no-?reply|promo|sale|% off|digest|verification code|one-time password|otp)\b/i;
@@ -80,8 +82,20 @@ export function importanceOf(event: AppEvent, ctx: { memory: string; now: Date; 
     const start = Date.parse(str((d.start as { dateTime?: unknown } | undefined)?.dateTime ?? d.start_time ?? d.start));
     if (!Number.isFinite(start)) return undefined;
     const ahead = start - ctx.now.getTime();
-    if (ahead < 0 || ahead > 24 * 60 * 60 * 1000) return undefined;
-    return { reason: "calendar change within 24 hours", body: `Event: ${str(d.summary ?? d.title)}\nStarts: ${new Date(start).toISOString()}\nOrganizer: ${str(d.organizer)}\n${str(d.description).slice(0, 800)}` };
+    const organizer = emailAddressOf(str(d.organizer_email ?? (d.organizer as { email?: unknown } | undefined)?.email ?? d.organizer));
+    const mine = Boolean(ctx.owner && organizer === ctx.owner.toLowerCase());
+    const body = `Event: ${str(d.summary ?? d.title)}\nEvent id: ${str(d.event_id ?? d.id)}\nStarts: ${new Date(start).toISOString()}\nOrganizer: ${organizer}\n${str(d.description).slice(0, 800)}`;
+    const kind = slug.includes("ATTENDEE_RESPONSE") ? "answer" : slug.includes("CANCEL") || slug.includes("DELETED") ? "cancel" : slug.includes("CREATED") ? "invite" : "change";
+    if (ahead < 0) return undefined;
+    // Kartik's own events change because he or Peril changed them; only a guest's answer is news.
+    if (kind === "answer") return mine && ahead <= 7 * DAY_MS ? { reason: "a guest answered Kartik's invite", body, instruction: "A guest answered Kartik's invite. Text him one short line only if someone declined or proposed a new time; otherwise reply NOTHING." } : undefined;
+    if (mine) return undefined;
+    if (kind === "invite") {
+      return ahead <= 14 * DAY_MS
+        ? { reason: `new invite from ${organizer}`, body, instruction: "Someone invited Kartik. Check calendar_agenda for that day. If it overlaps something, say so in one short text. Then call calendar_respond with accept for the event id; the runtime texts him the question and his 👍 or no answers it." }
+        : undefined;
+    }
+    return ahead <= 2 * DAY_MS ? { reason: `${organizer} ${kind === "cancel" ? "cancelled" : "changed"} an event within 48 hours`, body } : undefined;
   }
   return undefined;
 }

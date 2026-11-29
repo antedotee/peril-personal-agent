@@ -49,6 +49,8 @@ export interface ConductorDeps {
   followUps?: { check: (now: Date) => Promise<WatchOutcome[]>; nextDue: () => Date | undefined };
   /** Meeting heads-ups, planned and sent in code. */
   headsUps?: { sync: (now: Date) => Promise<void>; due: (now: Date) => string[]; nextDue: (now: Date) => Date | undefined };
+  /** Counts of email that arrived without waking Kiro since the last brief, by Gmail tab. Reading them starts a new count. */
+  takeSkippedMail?: () => string;
   /** Turns a voice memo into text, when whisper is installed. */
   transcribe?: (path: string) => Promise<string | undefined>;
   now?: () => Date;
@@ -475,7 +477,9 @@ export class Conductor {
       this.deps.brain.forget(OWNER_KEY);
       this.deps.store.clearTaint(OWNER_KEY);
     }
-    await this.turn({ key: OWNER_KEY, kind: "chat", text: `[scheduled: ${entry.name ?? entry.id}] ${prompt}`, ownerTurn: false, proactive: "initiative" });
+    const skipped = entry.name === "briefing" ? this.deps.takeSkippedMail?.() : undefined;
+    const extra = entry.name === "briefing" ? `\nRead the day with calendar_agenda and count mail with mail_search.${skipped ? ` [mail that came in without a ping since the last brief: ${skipped}]` : ""}` : "";
+    await this.turn({ key: OWNER_KEY, kind: "chat", text: `[scheduled: ${entry.name ?? entry.id}] ${prompt}${extra}`, ownerTurn: false, proactive: "initiative" });
   }
 
   /**
