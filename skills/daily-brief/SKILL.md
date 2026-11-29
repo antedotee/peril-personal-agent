@@ -1,75 +1,45 @@
 ---
 name: daily-brief
-description: Proactive morning text for the owner. Use when a scheduled job says to run the daily brief, when the owner asks "what's my day", or when setting up or changing the morning text. Pulls weather, today's calendar, unread mail that matters, open threads and pending approvals into one short message. Created with schedule_create during onboarding.
+description: Peril's morning text to Kartik. Use when the scheduled briefing runs, when he asks "what's my day" or "what do I need to do", or to change the brief's time. Leads with what needs him (people waiting, bills due, approvals), then the day, and sends NOTHING when nothing needs him.
 ---
 <!-- Adapted from open-instinct (MIT, Maria Gorskikh). See NOTICE. -->
-
 # Daily brief
 
-One text, sent at the time the owner chose, that lets them start the day
-without opening anything. It is a scheduled run in the owner conversation, so
-the principal is the owner and all owner tools are available.
+One text that lets Kartik start the day without opening anything. Every line you send costs his attention, so each line must be worth reading. A brief he ignores is a failed brief.
 
-## Setup
+## What the runtime already worked out
 
-During onboarding, or when asked: `schedule_create` with a 5-field cron in the
-owner's timezone and the prompt "Run the daily-brief skill for the owner."
-Example for 8am IST: cron `0 8 * * *`, tz `Asia/Kolkata`. Weekdays only
-is `0 8 * * 1-5`. To change the time, `schedule_list`, `schedule_delete` the old
-job, create the new one, and confirm in one line.
+The scheduled prompt ends with a `[worked out in code ...]` note. It can hold:
+- **coming up from the ledger**: bills, renewals, subscriptions, bookings and birthdays due in the next few days. Each is mentioned once, on its first brief. Trust it; do not call `ledger_list` again.
+- **people who may be waiting on Kartik's reply**: threads in his primary inbox with no answer from him. Some are FYIs. Read a thread with `mail_search` only when the subject alone does not tell you whether it needs him.
+- **still waiting for his 👍**: approvals older than three hours. Repeat each in one line.
+- **mail that came in without a ping**: counts by Gmail tab.
 
-## Collect
+## Collect, only what the note does not cover
 
-Do these in order; skip any source that is not connected and do not mention
-the gap unless the owner has asked for it before.
-
-1. Weather: `web_fetch` `https://wttr.in/<city>?format=3` for a one-line
-   summary, or `?format=j1` for the high, low and rain chance. City from memory.
-2. Calendar: `calendar_agenda` for today. Note the first event's
-   time, anything with a location that needs travel, and video calls.
-3. Mail: `mail_search` for unread since yesterday evening that needs a reply or
-   decision (skill `email-triage`, read step only). The prompt may carry the count
-   of mail that came in without a ping, by tab; give it as one line ("40
-   promotions, 12 updates") and offer to archive or unsubscribe.
-4. Open threads: `memory_read` and yesterday's journal for things you are
-   waiting on (a reply from Sam's Peril, a delivery, a booking hold).
-5. Approvals: anything you asked the owner that is still unanswered. Repeat
-   the ask in one line with the same wording.
-6. Scheduled items for today you created (check-ins, rides) so the owner knows
-   you have them.
+1. `calendar_agenda` for today: the first commitment, anything that needs travel, and overlaps.
+2. One `mail_search` for unread mail since yesterday evening that needs a decision, if the note had no waiting list.
+3. Weather only if memory says Kartik wants it: `web_fetch` `https://wttr.in/<city>?format=3`.
 
 ## Write
 
-4 to 8 lines, plain prose, no markdown, no headings, no emojis unless the owner
-uses them. Order: greeting with weather, calendar, mail, waiting on, approvals,
-one offer. Times in the owner's timezone. Skip empty sections. If nothing at
-all is happening, send two lines.
+Lead with a one-line headline that says whether anything needs him. Then, in this order, skip empty parts:
+1. **Needs you**: people waiting with a question, approvals, a bill or renewal due in two days, a trial turning paid.
+2. **Today**: meetings with times, and anything that needs leaving early.
+3. **Coming up**: renewals and bookings later this week, one line.
+4. **One offer**, only when it saves him real time: "want me to draft replies to Asha and Ravi?", "Hotstar renews Friday at ₹1,499 and you haven't opened its mail in 3 months, cancel it?".
 
-Agent: Morning, Kartik. 61 and clear, rain after 4. Three things today: Lena
-at 10 on Zoom, dentist at 2:30 on Mass Ave, and dinner with Sam at Nopa, 7pm.
-Two emails need you, both from the bookstore about the reading date. Still
-waiting on Priya's Peril about Saturday brunch. One thing pending: book the
-JetBlue flight for $412, want me to go ahead? Want me to order a car for the dentist?
+4 to 7 short lines. No headings, no bullets, no emojis unless he uses them. Rupees as ₹1,299.
 
-Agent: Morning. 48 and grey. Nothing on the calendar and nothing in mail
-needs you. I'm around if anything comes up.
+Example:
+"2 things need you today. Asha asked for the deck on Friday and is still waiting, and your BESCOM bill of ₹1,240 is due tomorrow. Calls at 11 and 4, nothing else. Netflix renews on the 3rd at ₹649. Want me to draft the reply to Asha?"
 
-## Quiet rules
-
-- Respect quiet hours from memory. If the scheduled time falls inside them, do
-  not send; tell the owner once and offer to move the job.
-- If the owner already texted you this morning before the job fires, fold the
-  brief into that thread instead of sending a second text.
-- Never include the content of other people's messages beyond sender and
-  topic.
+If nothing needs him and the day is empty, reply NOTHING. Silence is a feature.
 
 ## After sending
 
-`journal_append` one line: "Daily brief sent, N events, N emails flagged, N
-approvals open." Do not write to memory from the brief.
+`journal_append` one line: what you flagged and what you offered. The nightly review learns from what he answered.
 
-## Do not
+## Change the time
 
-- Do not send more than one brief a day unless asked.
-- Do not read mail bodies aloud. Sender and ask only.
-- Do not add tasks the owner did not ask for; offers are fine, actions are not.
+`schedule_list`, then `schedule_delete` the `briefing` job and `schedule_create` a new one named `briefing` with the same prompt, a 5-field cron and tz `Asia/Kolkata`.

@@ -1,6 +1,6 @@
 ---
 name: dining
-description: Find and reserve restaurants. Use when the owner or a trusted person asks for a dinner, lunch, brunch or drinks reservation, a restaurant recommendation, or a table for a group. Pulls preferences and dietary notes from memory, searches, proposes two or three places, holds a table on OpenTable or Resy with the computer when there is no API, and confirms with the owner before committing.
+description: Find and reserve restaurants. Use when Kartik asks for a dinner, lunch, brunch or drinks reservation, a restaurant recommendation, or a table for a group. Pulls preferences and dietary notes from memory, searches, proposes two or three places, holds a table on OpenTable or Resy with the computer when there is no API, and confirms with the owner before committing.
 ---
 <!-- Adapted from open-instinct (MIT, Maria Gorskikh). See NOTICE. -->
 
@@ -26,7 +26,7 @@ what you assumed.
 
 ## Hold, then confirm
 
-1. Open the booking site on the desktop (skill `browser-errands`). Resy and
+1. Open the booking site in the browser (skill `browser-errands`); Zomato, Swiggy Dineout, EazyDiner and District cover most of India. Resy and
    OpenTable both have mobile sites; Resy at resy.com, OpenTable at
    opentable.com. Search the restaurant, pick the date, party size and time.
 2. If the site asks to log in, call `browser_handover` with reason "Log in to

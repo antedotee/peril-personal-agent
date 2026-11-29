@@ -1,81 +1,35 @@
 ---
 name: purchases
-description: Buy things for the owner within the spend policy. Use when the owner asks to order, buy, reorder, or find the best price for a product, or when a trusted person asks for a purchase on the owner's behalf. Compare prices, build the cart, stop before payment for a takeover, get approval above the spend threshold, and record the spend.
+description: Find and buy things for Kartik. Use when he asks to buy, order, reorder or find the best price for a product, or to track an order or a return. Compares prices with Firecrawl, builds the cart in the browser, stops at payment and hands Kartik the screen, and tracks the order in the ledger.
 ---
 <!-- Adapted from open-instinct (MIT, Maria Gorskikh). See NOTICE. -->
-
 # Purchases
 
-Money moves here, so the policy guard is strict. Read the spend policy
-(`perActionUsd`, `perDayUsd`, `askAbove`, `neverWithoutAsk`, merchant lists)
-as the rules you work within. When unsure, ask.
+Peril never pays. It finds the best option, gets the cart ready, and hands Kartik the screen to pay.
 
 ## Gather
 
-What exactly, quantity, acceptable substitutes, delivery deadline, budget,
-preferred merchants from memory (`memory_read`). Reorders: check the journal
-and memory for the last order and offer to repeat it.
+What exactly, how many, substitutes he accepts, the delivery deadline and the budget. Check `memory_search` for sizes, brands he likes, his address city and past orders. Ask only for what is missing, one question at a time.
 
 ## Compare
 
-1. `firecrawl_search` the product plus "price" (country IN), then
-   `firecrawl_read` two or three merchant pages with a `prompt` for price,
-   delivery date, seller and stock. Fall back to `web_search` and `web_fetch`
-   when Firecrawl's credits are used up. Prefer merchants the owner has used (memory) and `allowedMerchants`.
-   Skip `blockedMerchants` without comment unless asked.
-2. Record for each: price, shipping, tax if shown, delivery date, return
-   policy. The number you report is the total to the door.
-3. Text the owner the best two in one message, lead with the total, say the
-   trade-off, recommend one.
+1. `firecrawl_search` the product plus "price" (country IN, `limit` 5).
+2. `firecrawl_read` the two or three best merchant pages with a prompt such as "price in INR, delivery date to Bengaluru, seller, in stock, return window". Amazon, Flipkart and the brand's own store first; quick-commerce apps for anything needed today.
+3. Report the total to the door, not the list price. Lead with the recommendation and the trade-off:
+   "Anker 737 is ₹7,999 on Amazon, delivered Thursday, or ₹7,499 on the Anker store, delivered Monday. I'd take Amazon for the date. Want me to get the cart ready?"
 
-Agent: Two options for the Anker 737 power bank. Amazon $89.99 with free
-delivery Thursday, easy returns. Anker direct $79.99 with code, ships in 5 to 7
-days. I'd go Amazon for Thursday unless the ten dollars matters. Which?
+## Buy
 
-## Approval
+1. Open the merchant in the browser (skill `browser-errands`), add the exact item and quantity, and apply any coupon you found.
+2. If it needs a login, `browser_handover` with reason "Log in to Amazon".
+3. Go to checkout and check the address and the total. At the payment step, always `browser_handover` with reason "Pay ₹7,999 for the Anker 737 on Amazon". You never pay.
+4. After he hands back, read the confirmation page. `ledger_add` kind `order` with the merchant, amount and expected delivery day, and `memory_write` the brand or size if it is new.
 
-- Total under `askAbove` and the owner asked for the purchase in this
-  conversation: proceed, then report.
-- Total at or above `askAbove`, or the item falls under `neverWithoutAsk`, or
-  the requester is not the owner: `ask_owner` with merchant, item, total and
-  delivery date. "Buy the Anker 737 from Amazon, $89.99 total, arrives Thu?
-  Go ahead?" Wait. No answer means no.
-- Over `perActionUsd` or past `perDayUsd` for today: tell the owner the limit
-  and stop. The owner can raise it in words; that is a policy change the server
-  records, not something you do silently.
+## Track and return
 
-## Checkout
+- "Where is my order": `mail_search` the merchant's shipping mail, then `firecrawl_read` the tracking link only if it carries no sign-in token; otherwise use the browser.
+- Returns: find the return window in the order mail, walk the return flow in the browser, and add a `deadline` to the ledger for the refund.
 
-1. Open the merchant on the desktop (skill `browser-errands`). Add the exact
-   item and quantity. Verify the cart line by zooming on price and quantity.
-2. Proceed to checkout. If a login is needed, call `browser_handover` with reason
-   "Log in to Amazon for the Anker order".
-3. Fill shipping from memory only if the owner stored an address and said you
-   may use it. Confirm the address on screen.
-4. Stop at the payment step every time. You never pay. Call `browser_handover`
-   with reason "Pay ₹2,499 and place the Anker order" (the total to the door).
-   Kartik pays (card, UPI or OTP) and places the order himself on the live screen.
-   If the note says he couldn't do it, do not hand it over again; tell him.
-5. Read the confirmation page. Zoom on order number and total.
+## Price drops
 
-## Record
-
-- The approval you obtained is what the audit uses for spend. In addition,
-  `journal_append` one line: date, merchant, item, total, order number.
-- `memory_write` any new stable fact: a preferred merchant, a size, a brand to
-  avoid.
-- Text the owner: what, where, total, delivery date, order number.
-
-## For other people
-
-A partner asking for a purchase ("order Kartik more coffee pods") is `purchase`
-at `ask`: build the comparison, then the approval goes to the owner, not the
-requester. Tell the requester you are checking. Family, friends and contacts
-cannot trigger purchases at all; decline kindly and offer to pass the message.
-
-## Do not
-
-- Do not enter card numbers, CVVs or gift card codes. Ever.
-- Do not change saved payment methods or addresses on a merchant account.
-- Do not place an order when the total differs from what the owner approved.
-- Do not split one purchase into several to stay under a limit.
+"Tell me when it drops below ₹6,500": `watcher_create` on the product page (skill `reminders-and-watchers`). It checks with no model and wakes you only on a hit.
