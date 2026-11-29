@@ -25,7 +25,7 @@ the gap unless the owner has asked for it before.
 
 1. Weather: `web_fetch` `https://wttr.in/<city>?format=3` for a one-line
    summary, or `?format=j1` for the high, low and rain chance. City from memory.
-2. Calendar: today's events via the calendar app tool. Note the first event's
+2. Calendar: `calendar_agenda` for today. Note the first event's
    time, anything with a location that needs travel, and video calls.
 3. Mail: unread since yesterday evening that needs a reply or decision (skill
    `email-triage`, read step only). Count the rest.

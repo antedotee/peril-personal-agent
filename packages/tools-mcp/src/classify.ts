@@ -3,6 +3,7 @@ import { classifyAppCall } from "./apps.js";
 import { FREE_PLAN_SIZE } from "./mail.js";
 import type { MailPlanStore } from "./mail-plans.js";
 import type { UnsubPlanStore } from "./unsubscribe.js";
+import type { CalendarStore } from "./calendar.js";
 import type { CallTraits, Classifier } from "./guard.js";
 
 type Row = Omit<CallTraits, "capabilities">;
@@ -22,6 +23,8 @@ const ROWS: Readonly<Record<string, Row>> = {
   mail_search: { ...PLAIN, taints: true, source: "gmail" },
   mail_organize_plan: { ...PLAIN, taints: true, source: "gmail" },
   mail_senders: { ...PLAIN, taints: true, source: "gmail" },
+  calendar_agenda: { ...PLAIN, taints: true, source: "google calendar" },
+  meet_create: { ...PLAIN, sideEffect: true },
   mail_unsubscribe_plan: { ...PLAIN, taints: true, source: "gmail" },
   // Lasting writes that outside text could have shaped: the owner confirms them in a tainted session.
   memory_write: { ...PLAIN, askWhenTainted: true },
@@ -53,7 +56,7 @@ function confirmText(name: string, args: unknown): string | undefined {
   }
 }
 
-export function makeClassifier(opts: { toolkits: readonly string[]; mailPlans?: MailPlanStore; unsubPlans?: UnsubPlanStore }): Classifier {
+export function makeClassifier(opts: { toolkits: readonly string[]; mailPlans?: MailPlanStore; unsubPlans?: UnsubPlanStore; calendar?: CalendarStore }): Classifier {
   return ({ name, args, tool }) => {
     const refuseIn = EVENT_TOOLS.has(name) ? undefined : (["event"] as const);
     if (name === "mail_organize_apply") {
@@ -62,6 +65,8 @@ export function makeClassifier(opts: { toolkits: readonly string[]; mailPlans?: 
       const capabilities: Capability[] = big ? ["email.read", "plans.commit"] : ["email.read"];
       return { ...PLAIN, capabilities, askUnlessOwnerTurn: true, ...(plan ? { approvalText: plan.summary } : {}), ...(refuseIn ? { refuseIn } : {}) };
     }
+    const calendar = calendarRow(name, args, opts.calendar);
+    if (calendar) return { ...calendar, ...(refuseIn ? { refuseIn } : {}) };
     if (name === "mail_unsubscribe_apply") {
       const plan = opts.unsubPlans?.get(field(args, "planId"));
       const emails = plan?.senders.some((s) => s.method.kind === "mailto") ?? true;
@@ -72,6 +77,29 @@ export function makeClassifier(opts: { toolkits: readonly string[]; mailPlans?: 
     const approvalText = confirmText(name, args);
     return { ...base, ...(approvalText ? { approvalText } : {}), ...(refuseIn ? { refuseIn } : {}) };
   };
+}
+
+/** Calendar writes: Peril's own guest-free holds run at once; anything a guest sees asks. */
+function calendarRow(name: string, args: unknown, store: CalendarStore | undefined): CallTraits | undefined {
+  const id = field(args, "eventId");
+  const ownHold = Boolean(id && store?.isOwnHold(id));
+  const list = (key: string) => {
+    const v = typeof args === "object" && args !== null ? (args as Record<string, unknown>)[key] : undefined;
+    return Array.isArray(v) ? v.length : 0;
+  };
+  const write = (asks: boolean, extra: Capability[] = []): CallTraits => ({ ...PLAIN, sideEffect: true, capabilities: ["calendar.write", ...(asks ? (["plans.commit", ...extra] as Capability[]) : [])] });
+  switch (name) {
+    case "calendar_book":
+      return write(list("guests") > 0);
+    case "calendar_change":
+      return write(!ownHold || list("addGuests") > 0);
+    case "calendar_cancel":
+      return write(!ownHold, ["data.delete"]);
+    case "calendar_respond":
+      return write(true);
+    default:
+      return undefined;
+  }
 }
 
 export const classify: Classifier = makeClassifier({ toolkits: ["gmail", "googlecalendar"] });

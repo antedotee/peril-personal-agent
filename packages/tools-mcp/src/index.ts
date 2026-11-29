@@ -7,6 +7,7 @@ export * from "./mail-plans.js";
 export * from "./senders.js";
 export * from "./unsubscribe.js";
 export * from "./unsubscribe-tools.js";
+export * from "./calendar.js";
 export * from "./classify.js";
 export * from "./untrusted.js";
 export { perilCapabilitiesFor, capabilitiesForSlug } from "./capabilities.js";

@@ -31,10 +31,9 @@ describe("google rule table", () => {
     }
   });
 
-  it("lets guest-free events and Meet links through, and asks once guests are added", () => {
-    expect(googleRuleFor("GOOGLECALENDAR_CREATE_EVENT", { summary: "focus" }).kind).toBe("own");
-    expect(googleRuleFor("GOOGLECALENDAR_CREATE_EVENT", { summary: "coffee", attendees: ["a@b.c"] }).kind).toBe("ask");
+  it("makes Meet links at once and leaves event writes to the calendar tools", () => {
     expect(googleRuleFor("GOOGLEMEET_CREATE_MEET", {}).kind).toBe("own");
+    expect(googleRuleFor("GOOGLECALENDAR_CREATE_EVENT", { summary: "focus" }).kind).toBe("deny");
   });
 
   it("finds TRASH in any spelling of the label arguments", () => {

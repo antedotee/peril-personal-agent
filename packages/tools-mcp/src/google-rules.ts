@@ -27,7 +27,6 @@ const OWN_CAL: GoogleRule = { kind: "own", caps: ["calendar.write"] };
 const SEND: GoogleRule = { kind: "ask", caps: ["email.send"] };
 const COMMIT_MAIL: GoogleRule = { kind: "ask", caps: ["email.read", "plans.commit"] };
 const COMMIT_CAL: GoogleRule = { kind: "ask", caps: ["calendar.write", "plans.commit"] };
-const REMOVE_CAL: GoogleRule = { kind: "ask", caps: ["calendar.write", "plans.commit", "data.delete"] };
 
 const deny = (reason: string): GoogleRule => ({ kind: "deny", reason });
 const NEVER_DELETE = deny("Peril never deletes mail. Archive it instead (remove the INBOX label).");
@@ -60,16 +59,6 @@ function createFilter(args: Record<string, unknown>): GoogleRule {
   if (addsTrash(action)) return NO_TRASH_LABEL;
   return COMMIT_MAIL;
 }
-
-function hasGuests(args: Record<string, unknown>): boolean {
-  for (const key of ["attendees", "attendee_emails", "attendeeEmails", "guests", "invitees"]) {
-    const list = args[key];
-    if (Array.isArray(list) ? list.length > 0 : typeof list === "string" && list.trim() !== "") return true;
-  }
-  return false;
-}
-
-const newEvent: Row = (args) => (hasGuests(args) ? COMMIT_CAL : OWN_CAL);
 
 const rows = (rule: Row, slugs: string): Array<[string, Row]> => slugs.trim().split(/\s+/).map((s) => [s, rule]);
 
@@ -107,14 +96,16 @@ export const GOOGLE_RULES: ReadonlyMap<string, Row> = new Map<string, Row>([
      GOOGLECALENDAR_LIST_SETTINGS GOOGLECALENDAR_SETTINGS_GET GOOGLECALENDAR_SETTINGS_LIST GOOGLECALENDAR_SYNC_EVENTS`,
   ),
   ...rows(FREEBUSY, "GOOGLECALENDAR_FIND_FREE_SLOTS GOOGLECALENDAR_FREE_BUSY_QUERY"),
-  ...rows(newEvent, "GOOGLECALENDAR_CREATE_EVENT GOOGLECALENDAR_QUICK_ADD"),
+  ...rows(
+    deny("Use calendar_book, calendar_change, calendar_cancel or calendar_respond, so the approval shows the times and the guests."),
+    "GOOGLECALENDAR_CREATE_EVENT GOOGLECALENDAR_QUICK_ADD GOOGLECALENDAR_UPDATE_EVENT GOOGLECALENDAR_PATCH_EVENT GOOGLECALENDAR_DELETE_EVENT GOOGLECALENDAR_REMOVE_ATTENDEE GOOGLECALENDAR_EVENTS_MOVE",
+  ),
   ...rows(
     COMMIT_CAL,
-    `GOOGLECALENDAR_UPDATE_EVENT GOOGLECALENDAR_PATCH_EVENT GOOGLECALENDAR_EVENTS_MOVE GOOGLECALENDAR_EVENTS_IMPORT
+    `GOOGLECALENDAR_EVENTS_IMPORT
      GOOGLECALENDAR_CREATE_CALENDAR GOOGLECALENDAR_DUPLICATE_CALENDAR GOOGLECALENDAR_PATCH_CALENDAR GOOGLECALENDAR_CALENDARS_UPDATE
      GOOGLECALENDAR_CALENDAR_LIST_INSERT GOOGLECALENDAR_CALENDAR_LIST_PATCH GOOGLECALENDAR_CALENDAR_LIST_UPDATE`,
   ),
-  ...rows(REMOVE_CAL, "GOOGLECALENDAR_DELETE_EVENT GOOGLECALENDAR_REMOVE_ATTENDEE"),
   ...rows(
     SHARING,
     "GOOGLECALENDAR_CLEAR_CALENDAR GOOGLECALENDAR_CALENDARS_DELETE GOOGLECALENDAR_CALENDAR_LIST_DELETE GOOGLECALENDAR_ACL_INSERT GOOGLECALENDAR_ACL_UPDATE GOOGLECALENDAR_ACL_PATCH GOOGLECALENDAR_ACL_DELETE",

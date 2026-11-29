@@ -132,14 +132,14 @@ describe("Guard", () => {
     expect(r.calls).toHaveLength(0);
   });
 
-  it("places a hold on the owner's own calendar without asking, but asks before inviting anyone", async () => {
+  it("sends raw calendar writes to the calendar tools, so approvals show times and guests", async () => {
     const r = rig();
-    const hold = await r.guard.call({ name: "apps_execute", args: { slug: "GOOGLECALENDAR_CREATE_EVENT", arguments: { summary: "focus" } }, scope: "owner" });
-    expect(hold.isError).toBeUndefined();
+    for (const slug of ["GOOGLECALENDAR_CREATE_EVENT", "GOOGLECALENDAR_PATCH_EVENT", "GOOGLECALENDAR_DELETE_EVENT"]) {
+      const out = await r.guard.call({ name: "apps_execute", args: { slug, arguments: { summary: "coffee", attendees: ["rahul@example.com"] } }, scope: "owner" });
+      expect(textOf(out)).toContain("calendar_book");
+    }
     expect(r.asked).toHaveLength(0);
-    const invite = await r.guard.call({ name: "apps_execute", args: { slug: "GOOGLECALENDAR_CREATE_EVENT", arguments: { summary: "coffee", attendees: ["rahul@example.com"] } }, scope: "owner" });
-    expect(textOf(invite)).toContain("Waiting");
-    expect(r.asked).toHaveLength(1);
+    expect(r.calls).toHaveLength(0);
   });
 
   it("saves a draft without asking", async () => {
@@ -178,13 +178,13 @@ describe("Guard", () => {
     expect(receipts.inDoubt()).toHaveLength(0);
   });
 
-  it("refuses sending a saved draft and wiping a calendar, and asks before moving an event", async () => {
+  it("refuses sending a saved draft and wiping a calendar, and asks before importing an event", async () => {
     const r = rig();
     for (const slug of ["GMAIL_SEND_DRAFT", "GOOGLECALENDAR_CLEAR_CALENDAR"]) {
       const out = await r.guard.call({ name: "apps_execute", args: { slug, arguments: { id: "1" } }, scope: "owner" });
       expect(out.isError).toBe(true);
     }
-    const move = await r.guard.call({ name: "apps_execute", args: { slug: "GOOGLECALENDAR_EVENTS_MOVE", arguments: { event_id: "1" } }, scope: "owner" });
+    const move = await r.guard.call({ name: "apps_execute", args: { slug: "GOOGLECALENDAR_EVENTS_IMPORT", arguments: { event_id: "1" } }, scope: "owner" });
     expect(textOf(move)).toContain("Waiting");
     expect(r.asked).toHaveLength(1);
     expect(r.calls).toHaveLength(0);

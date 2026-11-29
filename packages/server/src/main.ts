@@ -25,7 +25,7 @@ import {
 } from "@peril/core";
 import { Brain, FileSessionStore, spawnKiro } from "@peril/brain";
 import { FakeLine, PhotonLine, type InboundEvent } from "@peril/channel";
-import { Guard, MailPlanStore, UnsubPlanStore, appsTools, composioMail, gatewayTransport, mailTools, makeClassifier, unsubscribeTools } from "@peril/tools-mcp";
+import { CalendarStore, Guard, MailPlanStore, UnsubPlanStore, appsTools, calendarTools, composioCalendar, composioMail, gatewayTransport, mailTools, makeClassifier, unsubscribeTools } from "@peril/tools-mcp";
 import { localApp, publicApp } from "./app.js";
 import { WakePlanner, cronJobGateway } from "./clock.js";
 import { Conductor } from "./conductor.js";
@@ -96,6 +96,7 @@ registry.registerMany(browserTools({ cli: agentBrowserCli }));
 registry.registerMany(perilTools({ line, scopes: store, roots: [env.workspace, inboxDir], startDeepTask: (o) => conductor.startDeepTask(o) }));
 const mailPlans = new MailPlanStore({ path: dbPath });
 const unsubPlans = new UnsubPlanStore({ path: dbPath });
+const calendarStore = new CalendarStore({ path: dbPath });
 if (env.composio) {
   const transport = gatewayTransport({ baseUrl: env.composio.gatewayUrl });
   registry.registerMany(appsTools({ transport, userId: env.composio.userId, toolkits: env.composio.toolkits }));
@@ -103,6 +104,9 @@ if (env.composio) {
     const api = composioMail({ transport, userId: env.composio.userId });
     registry.registerMany(mailTools({ api, plans: mailPlans }));
     registry.registerMany(unsubscribeTools({ api, plans: mailPlans, unsubs: unsubPlans, owner: env.owner.email ?? "", memory: () => memory.readDurable() }));
+  }
+  if (env.composio.toolkits.some((t) => t.toLowerCase() === "googlecalendar")) {
+    registry.registerMany(calendarTools({ api: composioCalendar({ transport, userId: env.composio.userId }), store: calendarStore, tz: env.owner.timezone }));
   }
 }
 
@@ -122,7 +126,7 @@ const brain = new Brain({
 });
 
 const owner = { kind: "owner" as const, id: "owner", tier: "owner" as const, displayName: env.owner.name };
-const classify = makeClassifier({ toolkits: env.composio?.toolkits ?? [], mailPlans, unsubPlans });
+const classify = makeClassifier({ toolkits: env.composio?.toolkits ?? [], mailPlans, unsubPlans, calendar: calendarStore });
 const guard = new Guard({ registry, policy, approvals, audit, receipts, state, scopes: store, owner, classify, requestApproval: (a, call) => conductor.requestApproval(a, call) });
 
 const tickUrl = env.publicUrl && env.tickKey ? `${env.publicUrl}/tick?key=${encodeURIComponent(env.tickKey)}` : undefined;
