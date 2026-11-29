@@ -58,7 +58,10 @@ async function fire(name: string): Promise<void> {
   if (!seed) throw new Error(`no ${name} job in the lab`);
   const at = new Date().toISOString();
   scheduler.create({ name, at, nextRunAt: at, prompt: seed.prompt, tz: seed.tz ?? "Asia/Kolkata", enabled: true });
-  await fetch(`${BASE}/dev/tick`, { method: "POST", signal: AbortSignal.timeout(330_000) });
+  // The tick runs the whole job; the HTTP connection may close first, so wait on the job instead.
+  await fetch(`${BASE}/dev/tick`, { method: "POST", signal: AbortSignal.timeout(330_000) }).catch(() => undefined);
+  for (let i = 0; i < 36 && !scheduler.list().some((e) => e.name === name && e.at === at && e.lastRunAt); i++) await Bun.sleep(5000);
+  await Bun.sleep(name === "briefing" ? 60_000 : 5000);
 }
 
 let sentSoFar = (await say("/fresh")).length;
