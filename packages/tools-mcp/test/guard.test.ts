@@ -177,12 +177,64 @@ describe("Guard", () => {
     expect(receipts.inDoubt()).toHaveLength(0);
   });
 
-  it("asks before any write the table does not know, such as sending a saved draft", async () => {
+  it("refuses sending a saved draft and wiping a calendar, and asks before moving an event", async () => {
     const r = rig();
-    for (const slug of ["GMAIL_SEND_DRAFT", "GOOGLECALENDAR_CLEAR_CALENDAR", "GOOGLECALENDAR_EVENTS_MOVE", "GMAIL_MODIFY_THREAD_LABELS"]) {
+    for (const slug of ["GMAIL_SEND_DRAFT", "GOOGLECALENDAR_CLEAR_CALENDAR"]) {
       const out = await r.guard.call({ name: "apps_execute", args: { slug, arguments: { id: "1" } }, scope: "owner" });
-      expect(textOf(out)).toContain("Waiting");
+      expect(out.isError).toBe(true);
     }
+    const move = await r.guard.call({ name: "apps_execute", args: { slug: "GOOGLECALENDAR_EVENTS_MOVE", arguments: { event_id: "1" } }, scope: "owner" });
+    expect(textOf(move)).toContain("Waiting");
+    expect(r.asked).toHaveLength(1);
+    expect(r.calls).toHaveLength(0);
+  });
+
+  it("never deletes mail, even after the owner approves", async () => {
+    const r = rig();
+    for (const args of [
+      { slug: "GMAIL_MOVE_TO_TRASH", arguments: { message_id: "a1" } },
+      { slug: "gmail_batch_delete_messages", arguments: { messageIds: ["a1"] } },
+      { slug: "GMAIL_ADD_LABEL_TO_EMAIL", arguments: { message_id: "a1", add_label_ids: ["trash"] } },
+      { slug: "GMAIL_BATCH_MODIFY_MESSAGES", arguments: { messageIds: ["a1"], addLabelIds: ["SPAM"] } },
+      { slug: "GMAIL_CREATE_FILTER", arguments: { criteria: { from: "bank.com" }, action: { addLabelIds: ["TRASH"] } } },
+    ]) {
+      const first = await r.guard.call({ name: "apps_execute", args, scope: "owner" });
+      expect(first.isError).toBe(true);
+      expect(textOf(first)).toContain("never deletes mail");
+    }
+    expect(r.asked).toHaveLength(0);
+    expect(r.calls).toHaveLength(0);
+  });
+
+  it("archives one email without asking, and names the change when a bulk change asks", async () => {
+    const r = rig();
+    const one = await r.guard.call({ name: "apps_execute", args: { slug: "GMAIL_ADD_LABEL_TO_EMAIL", arguments: { message_id: "a1", remove_label_ids: ["INBOX"] } }, scope: "owner" });
+    expect(one.isError).toBeUndefined();
+    expect(r.asked).toHaveLength(0);
+    await r.guard.call({ name: "apps_execute", args: { slug: "GMAIL_BATCH_MODIFY_MESSAGES", arguments: { messageIds: ["a1", "a2", "a3"], removeLabelIds: ["INBOX", "UNREAD"] } }, scope: "owner" });
+    expect(r.asked[0]?.summary).toContain("archive");
+    expect(r.asked[0]?.summary).toContain("mark read");
+    expect(r.asked[0]?.summary).toContain("3 messages");
+  });
+
+  it("reads the calendar without asking and treats event text as outside content", async () => {
+    const r = rig();
+    const out = await r.guard.call({ name: "apps_execute", args: { slug: "GOOGLECALENDAR_EVENTS_LIST", arguments: {} }, scope: "owner" });
+    expect(r.asked).toHaveLength(0);
+    expect(textOf(out)).toMatch(/<external id="[0-9a-f]{16}" source="GOOGLECALENDAR_EVENTS_LIST">/);
+    expect(r.scopes.isTainted("owner")).toBe(true);
+  });
+
+  it("refuses forwarding filters and calendar sharing", async () => {
+    const r = rig();
+    for (const args of [
+      { slug: "GMAIL_CREATE_FILTER", arguments: { criteria: { from: "*" }, action: { forward: "x@example.com" } } },
+      { slug: "GOOGLECALENDAR_ACL_INSERT", arguments: { rule: { scope: { type: "user", value: "x@example.com" }, role: "reader" } } },
+      { slug: "GMAIL_UPDATE_SEND_AS", arguments: {} },
+    ]) {
+      expect((await r.guard.call({ name: "apps_execute", args, scope: "owner" })).isError).toBe(true);
+    }
+    expect(r.asked).toHaveLength(0);
     expect(r.calls).toHaveLength(0);
   });
 

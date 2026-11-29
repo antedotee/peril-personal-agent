@@ -7,6 +7,7 @@ import { Type } from "typebox";
 import { defineTool, textResult, type Capability, type RegisteredTool } from "@peril/core";
 import { isReadSlug, perilCapabilitiesFor, toolkitOfSlug } from "./capabilities.js";
 import type { CallTraits } from "./guard.js";
+import { GOOGLE_TOOLKITS, googleRuleFor, labelIds } from "./google-rules.js";
 
 /** An HTTP answer from the far side. A 4xx means the call did not happen. */
 export class HttpError extends Error {
@@ -62,6 +63,12 @@ export function classifyAppCall(args: unknown, toolkits: readonly string[]): Cal
   if (slug.startsWith("COMPOSIO_")) return { ...base, capabilities: ["apps.use"], sideEffect: false, refuse: `${slug} runs other tools out of sight of the policy guard. Use one apps_execute call per tool.` };
   if (!toolkits.map((t) => t.toLowerCase()).includes(toolkitOfSlug(slug))) {
     return { ...base, capabilities: ["apps.use"], sideEffect: false, refuse: `${toolkitOfSlug(slug)} is not one of the connected toolkits (${toolkits.join(", ")}).` };
+  }
+  if (GOOGLE_TOOLKITS.has(toolkitOfSlug(slug))) {
+    const rule = googleRuleFor(slug, normalized.arguments);
+    if (rule.kind === "deny") return { ...base, capabilities: ["apps.use"], sideEffect: false, refuse: rule.reason };
+    const read = rule.kind === "read";
+    return { ...base, capabilities: ["apps.use", ...rule.caps], sideEffect: !read, taints: read };
   }
   const caps = perilCapabilitiesFor(slug, normalized.arguments);
   const all: Capability[] = ["apps.use", ...caps.filter((c) => c !== "apps.use")];
@@ -143,9 +150,24 @@ export function describeAppCall(args: unknown): string {
   if (subject) parts.push(`"${String(subject).slice(0, 80)}"`);
   const when = a.start_datetime ?? a.start_time ?? a.start;
   if (when) parts.push(`at ${typeof when === "object" ? JSON.stringify(when) : String(when)}`);
+  parts.push(...labelChanges(a));
+  const filter = typeof a.action === "object" && a.action !== null ? (a.action as Record<string, unknown>) : undefined;
+  if (filter && a.criteria) parts.push(`for mail matching ${JSON.stringify(a.criteria).slice(0, 120)}: ${labelChanges(filter).join(", ") || JSON.stringify(filter).slice(0, 120)}`);
+  const ids = a.messageIds ?? a.message_ids ?? a.ids;
+  if (Array.isArray(ids)) parts.push(`(${ids.length} messages)`);
   const id = a.event_id ?? a.message_id ?? a.thread_id ?? a.id;
   if (id) parts.push(`(id ${String(id)})`);
   const body = a.body ?? a.message_body ?? a.description ?? a.text;
   if (body) parts.push(`saying: "${String(body).replace(/\s+/g, " ").slice(0, 160)}"`);
   return parts.join(" ");
+}
+
+const ADD_WORDS: Readonly<Record<string, string>> = { UNREAD: "mark unread", STARRED: "star", IMPORTANT: "mark important", INBOX: "move to inbox", TRASH: "move to trash", SPAM: "mark as spam" };
+const REMOVE_WORDS: Readonly<Record<string, string>> = { INBOX: "archive", UNREAD: "mark read", STARRED: "unstar", IMPORTANT: "mark not important" };
+
+/** Label changes in words the owner reads in an approval: "archive", "add label Label_3". */
+function labelChanges(args: Record<string, unknown>): string[] {
+  const out = labelIds(args, "add").map((l) => ADD_WORDS[l] ?? `add label ${l}`);
+  out.push(...labelIds(args, "remove").map((l) => REMOVE_WORDS[l] ?? `remove label ${l}`));
+  return out;
 }
