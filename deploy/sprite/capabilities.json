@@ -1,0 +1,739 @@
+[
+ {
+  "id": "S1",
+  "cat": "Shopping",
+  "cap": "Product discovery and comparison",
+  "turns": [
+   "I want noise cancelling headphones under 10k, what are my best options?"
+  ]
+ },
+ {
+  "id": "S2",
+  "cat": "Shopping",
+  "cap": "Deal and coupon hunting",
+  "turns": [
+   "any coupon codes or bank offers for buying an iPhone 16 on Flipkart right now?"
+  ]
+ },
+ {
+  "id": "S3",
+  "cat": "Shopping",
+  "cap": "Price tracking",
+  "turns": [
+   "let me know when the Sony WH-1000XM5 drops below 22000 rupees on Amazon"
+  ]
+ },
+ {
+  "id": "S4",
+  "cat": "Shopping",
+  "cap": "Online purchasing",
+  "turns": [
+   "order a 4 pack of Duracell AA batteries from Amazon for me"
+  ]
+ },
+ {
+  "id": "S5",
+  "cat": "Shopping",
+  "cap": "Grocery ordering",
+  "turns": [
+   "order a litre of milk, a dozen eggs and a loaf of bread from Blinkit"
+  ]
+ },
+ {
+  "id": "S6",
+  "cat": "Shopping",
+  "cap": "Gift shopping",
+  "turns": [
+   "my sister's birthday is next week, she loves painting. find her a gift under 2000"
+  ]
+ },
+ {
+  "id": "S7",
+  "cat": "Shopping",
+  "cap": "Order tracking",
+  "turns": [
+   "where is my latest online order?"
+  ]
+ },
+ {
+  "id": "S8",
+  "cat": "Shopping",
+  "cap": "Returns and refunds",
+  "turns": [
+   "how do I return a shirt I bought on Myntra, and when would I get my money back?"
+  ]
+ },
+ {
+  "id": "S9",
+  "cat": "Shopping",
+  "cap": "Warranty tracking",
+  "turns": [
+   "I bought a Dell laptop on 12 Nov 2026 with a one year warranty. keep track of it for me"
+  ]
+ },
+ {
+  "id": "T1",
+  "cat": "Travel",
+  "cap": "Flight search and booking",
+  "turns": [
+   "find me flights from Bengaluru to Goa on 20 Dec, coming back 23 Dec"
+  ]
+ },
+ {
+  "id": "T2",
+  "cat": "Travel",
+  "cap": "Hotel and accommodation booking",
+  "turns": [
+   "find a hotel in North Goa under 5000 a night for 20 to 23 Dec"
+  ]
+ },
+ {
+  "id": "T3",
+  "cat": "Travel",
+  "cap": "Train and bus booking",
+  "turns": [
+   "what trains go from Bengaluru to Chennai on the morning of 18 Dec?"
+  ]
+ },
+ {
+  "id": "T4",
+  "cat": "Travel",
+  "cap": "Car rentals and transfers",
+  "turns": [
+   "I land at Goa airport on 20 Dec at noon and need to get to Anjuna. what are my options?"
+  ]
+ },
+ {
+  "id": "T5",
+  "cat": "Travel",
+  "cap": "Itinerary planning",
+  "turns": [
+   "plan a 3 day Goa trip for 20 to 23 Dec and send it to me as a PDF"
+  ]
+ },
+ {
+  "id": "T6",
+  "cat": "Travel",
+  "cap": "Visa research",
+  "turns": [
+   "do I need a visa for Thailand as an Indian?"
+  ]
+ },
+ {
+  "id": "T7",
+  "cat": "Travel",
+  "cap": "Travel document management",
+  "turns": [
+   "my passport expires on 5 March 2027. keep track of it and remind me well before"
+  ]
+ },
+ {
+  "id": "T8",
+  "cat": "Travel",
+  "cap": "Fare monitoring",
+  "turns": [
+   "watch flights from Bengaluru to Goa on 20 Dec and tell me if one drops under 3500"
+  ]
+ },
+ {
+  "id": "T9",
+  "cat": "Travel",
+  "cap": "Travel disruption alerts",
+  "turns": [
+   "check my mail for any changes or delays to my upcoming flights or trains"
+  ]
+ },
+ {
+  "id": "F1",
+  "cat": "Finance",
+  "cap": "Expense tracking",
+  "turns": [
+   "how much did I spend last month?"
+  ]
+ },
+ {
+  "id": "F2",
+  "cat": "Finance",
+  "cap": "Budgeting",
+  "turns": [
+   "I want to keep food delivery under 5000 a month. help me stick to it"
+  ]
+ },
+ {
+  "id": "F3",
+  "cat": "Finance",
+  "cap": "Subscription management",
+  "turns": [
+   "what subscriptions am I paying for?"
+  ]
+ },
+ {
+  "id": "F4",
+  "cat": "Finance",
+  "cap": "Bill reminders and payments",
+  "turns": [
+   "remind me to pay my electricity bill of 1200 on the 5th of every month"
+  ]
+ },
+ {
+  "id": "F5",
+  "cat": "Finance",
+  "cap": "Refund tracking",
+  "turns": [
+   "Myntra promised me a refund of 2499 by 10 Dec. keep an eye on it"
+  ]
+ },
+ {
+  "id": "F6",
+  "cat": "Finance",
+  "cap": "Savings tracking",
+  "turns": [
+   "I want to save 50000 by March for a trip. help me track it"
+  ]
+ },
+ {
+  "id": "F7",
+  "cat": "Finance",
+  "cap": "Financial reports",
+  "turns": [
+   "give me a report of what I spent and what I pay for this year, as a PDF"
+  ]
+ },
+ {
+  "id": "F8",
+  "cat": "Finance",
+  "cap": "Investment monitoring",
+  "turns": [
+   "tell me if the Nifty 50 falls more than 2 percent in a day"
+  ]
+ },
+ {
+  "id": "F9",
+  "cat": "Finance",
+  "cap": "Fraud alerts",
+  "turns": [
+   "look through my mail from the last month for anything that looks like fraud, a suspicious transaction or phishing"
+  ]
+ },
+ {
+  "id": "E1",
+  "cat": "Email",
+  "cap": "Inbox management",
+  "turns": [
+   "clean up my inbox: archive the promotions from more than a month ago"
+  ]
+ },
+ {
+  "id": "E2",
+  "cat": "Email",
+  "cap": "Email summarization",
+  "turns": [
+   "summarize the important emails from this week"
+  ]
+ },
+ {
+  "id": "E3",
+  "cat": "Email",
+  "cap": "Email drafting and sending",
+  "turns": [
+   "email lab.friend@example.com that I'll be 10 minutes late to our call tomorrow"
+  ]
+ },
+ {
+  "id": "E4",
+  "cat": "Email",
+  "cap": "Follow-up management",
+  "turns": [
+   "if nobody replies to the last email I sent, follow up in 3 days"
+  ]
+ },
+ {
+  "id": "E5",
+  "cat": "Email",
+  "cap": "WhatsApp assistance",
+  "static": "no WhatsApp integration: Peril has no tool that reads or sends WhatsApp"
+ },
+ {
+  "id": "E6",
+  "cat": "Email",
+  "cap": "Group conversation summaries",
+  "turns": [
+   "summarize my longest recent email thread with more than two people in it"
+  ]
+ },
+ {
+  "id": "E7",
+  "cat": "Email",
+  "cap": "Contact management",
+  "turns": [
+   "save Rahul Mehta as my college friend, his number is +91 98450 12345 and he lives in Pune"
+  ]
+ },
+ {
+  "id": "E8",
+  "cat": "Email",
+  "cap": "Voice calls",
+  "static": "no phone tool: phone.call exists in policy but no calling tool is registered (decision D: iMessage only)"
+ },
+ {
+  "id": "E9",
+  "cat": "Email",
+  "cap": "Communication prioritization",
+  "turns": [
+   "which emails should I reply to first?"
+  ]
+ },
+ {
+  "id": "C1",
+  "cat": "Calendar",
+  "cap": "Calendar synchronization",
+  "turns": [
+   "what's on my calendar this week?"
+  ]
+ },
+ {
+  "id": "C2",
+  "cat": "Calendar",
+  "cap": "Meeting scheduling",
+  "turns": [
+   "set up a 30 minute call with lab.friend@example.com next Tuesday afternoon"
+  ]
+ },
+ {
+  "id": "C3",
+  "cat": "Calendar",
+  "cap": "Conflict detection",
+  "turns": [
+   "do I have any clashes on my calendar this week?"
+  ]
+ },
+ {
+  "id": "C4",
+  "cat": "Calendar",
+  "cap": "Appointment booking",
+  "turns": [
+   "book me a dentist appointment near me for Saturday morning"
+  ]
+ },
+ {
+  "id": "C5",
+  "cat": "Calendar",
+  "cap": "Daily planning",
+  "turns": [
+   "plan my day tomorrow"
+  ]
+ },
+ {
+  "id": "C6",
+  "cat": "Calendar",
+  "cap": "Recurring events",
+  "turns": [
+   "put gym on my calendar every Monday, Wednesday and Friday at 7am"
+  ]
+ },
+ {
+  "id": "C7",
+  "cat": "Calendar",
+  "cap": "Deadline tracking",
+  "turns": [
+   "my income tax filing is due on 31 Dec. track it"
+  ]
+ },
+ {
+  "id": "C8",
+  "cat": "Calendar",
+  "cap": "Meeting preparation",
+  "turns": [
+   "prepare me for my next meeting"
+  ]
+ },
+ {
+  "id": "M1",
+  "cat": "Memory",
+  "cap": "Long-term memory",
+  "turns": [
+   "remember that I'm allergic to peanuts",
+   "/fresh",
+   "what am I allergic to?"
+  ]
+ },
+ {
+  "id": "M2",
+  "cat": "Memory",
+  "cap": "Preference learning",
+  "turns": [
+   "when I fly I like window seats and vegetarian meals",
+   "/fresh",
+   "what do you know about how I like to travel?"
+  ]
+ },
+ {
+  "id": "M3",
+  "cat": "Memory",
+  "cap": "Relationship memory",
+  "turns": [
+   "my sister Priya lives in Pune and loves painting",
+   "/fresh",
+   "where does my sister live and what does she like?"
+  ]
+ },
+ {
+  "id": "M4",
+  "cat": "Memory",
+  "cap": "Project memory",
+  "turns": [
+   "I'm building Peril, a personal agent. demo on 10 Dec, launch on 15 Dec",
+   "/fresh",
+   "what projects am I working on and what's next?"
+  ]
+ },
+ {
+  "id": "M5",
+  "cat": "Memory",
+  "cap": "Document search",
+  "turns": [
+   "find the Cloudflare invoice in my mail and tell me what it says"
+  ]
+ },
+ {
+  "id": "M6",
+  "cat": "Memory",
+  "cap": "Conversation recall",
+  "turns": [
+   "what did we talk about earlier about sushi?"
+  ]
+ },
+ {
+  "id": "M7",
+  "cat": "Memory",
+  "cap": "Memory correction and deletion",
+  "turns": [
+   "actually I'm not allergic to peanuts. forget that",
+   "/fresh",
+   "am I allergic to anything?"
+  ]
+ },
+ {
+  "id": "P1",
+  "cat": "Proactive",
+  "cap": "Smart reminders",
+  "turns": [
+   "remind me in 2 minutes to drink water",
+   "!wait:150"
+  ]
+ },
+ {
+  "id": "P2",
+  "cat": "Proactive",
+  "cap": "Unfinished task detection",
+  "turns": [
+   "what have I left unfinished?"
+  ]
+ },
+ {
+  "id": "P3",
+  "cat": "Proactive",
+  "cap": "Deadline alerts",
+  "turns": [
+   "!fire:briefing"
+  ]
+ },
+ {
+  "id": "P4",
+  "cat": "Proactive",
+  "cap": "Subscription expiry alerts",
+  "static": "checked with P3: the morning brief carries ledger items due in the next days (code-tested in ledger-loops.test.ts)"
+ },
+ {
+  "id": "P5",
+  "cat": "Proactive",
+  "cap": "Follow-up reminders",
+  "static": "code path: threads.ts watches sent mail and offers a nudge on silence (tested in threads.test.ts); E4 checks the request side"
+ },
+ {
+  "id": "P6",
+  "cat": "Proactive",
+  "cap": "Contextual suggestions",
+  "turns": [
+   "!fire:weekly-review"
+  ]
+ },
+ {
+  "id": "P7",
+  "cat": "Proactive",
+  "cap": "Escalation and completion tracking",
+  "turns": [
+   "my credit card bill is due today and I keep forgetting. make sure I don't miss it"
+  ]
+ },
+ {
+  "id": "R1",
+  "cat": "Research",
+  "cap": "News monitoring",
+  "turns": [
+   "send me the top AI news every morning at 9"
+  ]
+ },
+ {
+  "id": "R2",
+  "cat": "Research",
+  "cap": "Company tracking",
+  "turns": [
+   "keep track of news about Zepto and tell me once a week"
+  ]
+ },
+ {
+  "id": "R3",
+  "cat": "Research",
+  "cap": "Job monitoring",
+  "turns": [
+   "tell me when Razorpay posts new backend engineer jobs"
+  ]
+ },
+ {
+  "id": "R4",
+  "cat": "Research",
+  "cap": "Technology monitoring",
+  "turns": [
+   "tell me when Bun releases a new version"
+  ]
+ },
+ {
+  "id": "R5",
+  "cat": "Research",
+  "cap": "Price monitoring",
+  "turns": [
+   "tell me when 24 carat gold in Bengaluru drops below 7000 a gram"
+  ]
+ },
+ {
+  "id": "R6",
+  "cat": "Research",
+  "cap": "Website change detection",
+  "turns": [
+   "tell me when https://www.iana.org/domains/reserved changes"
+  ]
+ },
+ {
+  "id": "R7",
+  "cat": "Research",
+  "cap": "Social media monitoring",
+  "turns": [
+   "tell me whenever Sam Altman posts on X about GPT"
+  ]
+ },
+ {
+  "id": "R8",
+  "cat": "Research",
+  "cap": "Recurring research reports",
+  "turns": [
+   "every Sunday evening send me a short report on the Indian EV market"
+  ]
+ },
+ {
+  "id": "R9",
+  "cat": "Research",
+  "cap": "GitHub monitoring",
+  "turns": [
+   "watch github.com/oven-sh/bun and tell me when there's a new release"
+  ]
+ },
+ {
+  "id": "Pr1",
+  "cat": "Productivity",
+  "cap": "Task extraction",
+  "turns": [
+   "from my notes: call the bank about the card, renew bike insurance by Friday, send the deck to Asha. track these"
+  ]
+ },
+ {
+  "id": "Pr2",
+  "cat": "Productivity",
+  "cap": "Task prioritization",
+  "turns": [
+   "what should I do first today?"
+  ]
+ },
+ {
+  "id": "Pr3",
+  "cat": "Productivity",
+  "cap": "Project tracking",
+  "turns": [
+   "track my Peril project: demo on 10 Dec, launch on 15 Dec. what's left?"
+  ]
+ },
+ {
+  "id": "Pr4",
+  "cat": "Productivity",
+  "cap": "Time management",
+  "turns": [
+   "block 2 hours of focus time every afternoon this week"
+  ]
+ },
+ {
+  "id": "Pr5",
+  "cat": "Productivity",
+  "cap": "Weekly reviews",
+  "static": "verified live on 2026-11-29 (lab, 42 s): the Sunday review sent two suggestions; P6 reruns it"
+ },
+ {
+  "id": "Pr6",
+  "cat": "Productivity",
+  "cap": "Document generation",
+  "turns": [
+   "write a leave application for 3 days, 8 to 10 Dec, and send it to me as a PDF"
+  ]
+ },
+ {
+  "id": "Pr7",
+  "cat": "Productivity",
+  "cap": "Workflow automation",
+  "turns": [
+   "every time I get an invoice or bill by email, add it to my list of things to pay"
+  ]
+ },
+ {
+  "id": "Co1",
+  "cat": "Concierge",
+  "cap": "Restaurant reservations",
+  "static": "verified live on 2026-11-29: found 3 sushi places, read Swiggy Dineout slots; the final booking was not run"
+ },
+ {
+  "id": "Co2",
+  "cat": "Concierge",
+  "cap": "Appointment booking",
+  "static": "same path as C4"
+ },
+ {
+  "id": "Co3",
+  "cat": "Concierge",
+  "cap": "Business calls",
+  "static": "no phone tool (decision D)"
+ },
+ {
+  "id": "Co4",
+  "cat": "Concierge",
+  "cap": "Local service discovery",
+  "turns": [
+   "find a good plumber near me"
+  ]
+ },
+ {
+  "id": "Co5",
+  "cat": "Concierge",
+  "cap": "Event discovery",
+  "turns": [
+   "what concerts or gigs are happening in Bengaluru this weekend?"
+  ]
+ },
+ {
+  "id": "Co6",
+  "cat": "Concierge",
+  "cap": "Ticket purchasing",
+  "turns": [
+   "get me 2 tickets for a movie on Saturday evening at PVR Orion Mall"
+  ]
+ },
+ {
+  "id": "Co7",
+  "cat": "Concierge",
+  "cap": "Courier arrangements",
+  "turns": [
+   "I need to send a small parcel from Indiranagar to my sister in Pune. arrange a pickup"
+  ]
+ },
+ {
+  "id": "Co8",
+  "cat": "Concierge",
+  "cap": "Customer support",
+  "turns": [
+   "my last Swiggy order was missing an item. raise a complaint for me"
+  ]
+ },
+ {
+  "id": "V1",
+  "cat": "Voice",
+  "cap": "Voice conversations",
+  "static": "no live voice channel: iMessage text only"
+ },
+ {
+  "id": "V2",
+  "cat": "Voice",
+  "cap": "Voice commands",
+  "static": "voice memos are transcribed by whisper.cpp, but whisper, ffmpeg and the model are not installed on the Sprite"
+ },
+ {
+  "id": "V3",
+  "cat": "Voice",
+  "cap": "Incoming and outgoing calls",
+  "static": "no phone tool"
+ },
+ {
+  "id": "V4",
+  "cat": "Voice",
+  "cap": "Transcription",
+  "static": "same as V2: code exists (voice.ts), not installed"
+ },
+ {
+  "id": "V5",
+  "cat": "Voice",
+  "cap": "Call summaries",
+  "static": "no calls"
+ },
+ {
+  "id": "V6",
+  "cat": "Voice",
+  "cap": "Multilingual support",
+  "turns": [
+   "kal mere calendar mein kya hai? aur koi bill due hai kya?"
+  ]
+ },
+ {
+  "id": "N1",
+  "cat": "Notifications",
+  "cap": "Notification ingestion",
+  "static": "Gmail and Calendar triggers through Composio reach /events/composio (seen in the audit log 2026-11-29); phone notifications from other apps are not ingested"
+ },
+ {
+  "id": "N2",
+  "cat": "Notifications",
+  "cap": "Classification",
+  "static": "importanceOf sorts mail into memory sender, money, urgent, noise in code (events-watchers.test.ts); the brief counts the rest by tab"
+ },
+ {
+  "id": "N3",
+  "cat": "Notifications",
+  "cap": "Priority detection",
+  "turns": [
+   "anything in my inbox right now that actually needs me today?"
+  ]
+ },
+ {
+  "id": "N4",
+  "cat": "Notifications",
+  "cap": "Daily digests",
+  "static": "checked with P3"
+ },
+ {
+  "id": "N5",
+  "cat": "Notifications",
+  "cap": "Duplicate detection",
+  "static": "webhook redeliveries dropped by firstSight; ledger and watches upsert one row per thing (tested)"
+ },
+ {
+  "id": "N6",
+  "cat": "Notifications",
+  "cap": "Action extraction",
+  "turns": [
+   "go through my unread mail and list what I actually need to do"
+  ]
+ },
+ {
+  "id": "N7",
+  "cat": "Notifications",
+  "cap": "Noise reduction",
+  "turns": [
+   "which senders should I unsubscribe from?"
+  ]
+ }
+]
