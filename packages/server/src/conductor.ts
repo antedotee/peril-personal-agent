@@ -47,6 +47,8 @@ export interface ConductorDeps {
   codes?: CodeBox;
   /** Email threads Peril is waiting on: checked on each tick, in code. */
   followUps?: { check: (now: Date) => Promise<WatchOutcome[]>; nextDue: () => Date | undefined };
+  /** Meeting heads-ups, planned and sent in code. */
+  headsUps?: { sync: (now: Date) => Promise<void>; due: (now: Date) => string[]; nextDue: (now: Date) => Date | undefined };
   /** Turns a voice memo into text, when whisper is installed. */
   transcribe?: (path: string) => Promise<string | undefined>;
   now?: () => Date;
@@ -397,6 +399,14 @@ export class Conductor {
       }
     }
     try {
+      if (this.deps.headsUps) {
+        await this.deps.headsUps.sync(now).catch((e: unknown) => this.logError("agenda sync", e));
+        for (const text of this.deps.headsUps.due(now)) {
+          fired.push("heads-up");
+          // A heads-up held until morning is useless, so quiet hours drop it.
+          if (!isQuiet(now, owner.timezone, quietHours)) await this.text(text).catch((e: unknown) => this.logError("heads-up", e));
+        }
+      }
       for (const entry of scheduler.due(now)) {
         scheduler.markRan(entry.id, now);
         fired.push(`schedule:${entry.id}`);
@@ -501,6 +511,8 @@ export class Conductor {
     if (watcher) times.push(watcher.getTime());
     const thread = this.deps.followUps?.nextDue();
     if (thread) times.push(thread.getTime());
+    const headsUp = this.deps.headsUps?.nextDue(this.now());
+    if (headsUp) times.push(headsUp.getTime());
     return times.length ? new Date(Math.min(...times)) : undefined;
   }
 }

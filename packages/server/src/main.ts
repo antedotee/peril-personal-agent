@@ -38,6 +38,7 @@ import { composioEventsHandler } from "./events.js";
 import { CodeBox, agentBrowserFill, codeTools } from "./codebox.js";
 import { whisperTranscriber } from "./voice.js";
 import { agentBrowserCli, browserTools } from "./browser.js";
+import { HeadsUps } from "./agenda.js";
 import { WatchStore, afterSend, checkWatches, composioThreads, followUpTools, sendOf, type ThreadApi } from "./threads.js";
 
 const env = loadEnv();
@@ -100,6 +101,7 @@ const unsubPlans = new UnsubPlanStore({ path: dbPath });
 const calendarStore = new CalendarStore({ path: dbPath });
 const watches = new WatchStore(dbPath);
 let threadApi: ThreadApi | undefined;
+let headsUps: HeadsUps | undefined;
 if (env.composio) {
   const transport = gatewayTransport({ baseUrl: env.composio.gatewayUrl });
   registry.registerMany(appsTools({ transport, userId: env.composio.userId, toolkits: env.composio.toolkits }));
@@ -111,7 +113,9 @@ if (env.composio) {
     registry.registerMany(unsubscribeTools({ api, plans: mailPlans, unsubs: unsubPlans, owner: env.owner.email ?? "", memory: () => memory.readDurable() }));
   }
   if (env.composio.toolkits.some((t) => t.toLowerCase() === "googlecalendar")) {
-    registry.registerMany(calendarTools({ api: composioCalendar({ transport, userId: env.composio.userId }), store: calendarStore, tz: env.owner.timezone }));
+    const calendarApi = composioCalendar({ transport, userId: env.composio.userId });
+    registry.registerMany(calendarTools({ api: calendarApi, store: calendarStore, tz: env.owner.timezone }));
+    headsUps = new HeadsUps({ api: calendarApi, tz: env.owner.timezone, state: { firstSight: (k) => store.firstSight(k), get: (k) => store.getValue(k), set: (k, v) => store.setValue(k, v) } });
   }
 }
 
@@ -177,6 +181,7 @@ conductor = new Conductor({
   watchers,
   codes,
   runApproved: (call) => guard.call(call),
+  ...(headsUps ? { headsUps: { sync: (now: Date) => headsUps!.sync(now), due: (now: Date) => headsUps!.due(now), nextDue: (now: Date) => headsUps!.nextDue(now) } } : {}),
   ...(threadApi ? { followUps: { check: (now: Date) => checkWatches({ store: watches, api: threadApi!, owner: env.owner.email ?? "", now }), nextDue: () => watches.nextDue() } } : {}),
   ...(() => {
     const transcribe = whisperTranscriber({ whisperBin: process.env.PERIL_WHISPER_BIN ?? "whisper-cli", model: process.env.PERIL_WHISPER_MODEL ?? path.join(env.dataDir, "models", "ggml-base.bin") });
@@ -228,6 +233,14 @@ const pub = publicApp({
         watched: (threadId) => {
           const w = threadId ? watches.get(threadId) : undefined;
           return w && (w.state === "watching" || w.state === "due") ? w : undefined;
+        },
+        onAny: (e) => {
+          audit.append({ kind: "inbound", detail: { appEvent: e.slug, fields: Object.keys(e.data).sort().join(",") } });
+          if (!headsUps || !e.slug.toUpperCase().startsWith("GOOGLECALENDAR_")) return;
+          void (async () => {
+            await headsUps!.sync(new Date(), true);
+            await conductor.onTick();
+          })().catch((error: unknown) => audit.append({ kind: "error", detail: { message: `agenda refresh: ${error instanceof Error ? error.message : String(error)}` } }));
         },
         onSkipped: (e) => audit.append({ kind: "inbound", detail: { appEvent: e.slug, skipped: true } }),
         onImportant: (e, why) => {

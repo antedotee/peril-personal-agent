@@ -95,6 +95,8 @@ export interface EventHandlerDeps {
   now?: () => Date;
   onImportant: (event: AppEvent, why: NonNullable<Importance>) => Promise<void>;
   onSkipped?: (event: AppEvent) => void;
+  /** Every new, verified event, important or not. Calendar changes refresh the heads-ups. */
+  onAny?: (event: AppEvent) => void;
 }
 
 /** The /events/composio route. It answers fast and runs the model, if at all, after. */
@@ -107,6 +109,7 @@ export function composioEventsHandler(deps: EventHandlerDeps): (request: Request
     if (!id || !verifyComposio({ secret: deps.secret, id, timestamp, signature, body })) return new Response("bad signature", { status: 401 });
     const event = parseComposio(body, id);
     if (!event || !deps.firstSight(`composio:${id}`)) return new Response("ok");
+    deps.onAny?.(event);
     const why = importanceOf(event, { memory: deps.memory(), now: (deps.now ?? (() => new Date()))(), ...(deps.owner ? { owner: deps.owner } : {}), ...(deps.watched ? { watched: deps.watched } : {}) });
     if (!why) {
       deps.onSkipped?.(event);
