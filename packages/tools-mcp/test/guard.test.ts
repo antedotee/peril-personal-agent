@@ -204,6 +204,8 @@ describe("Guard", () => {
     }
     expect(r.asked).toHaveLength(0);
     expect(r.calls).toHaveLength(0);
+    const refused = fs.readFileSync(path.join(r.root, "audit.jsonl"), "utf8").trim().split("\n").map((l) => JSON.parse(l) as { detail: { outcome?: string } });
+    expect(refused.filter((e) => e.detail.outcome === "refuse")).toHaveLength(5);
   });
 
   it("archives one email without asking, and names the change when a bulk change asks", async () => {

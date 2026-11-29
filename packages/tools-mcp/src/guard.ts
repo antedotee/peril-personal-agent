@@ -119,7 +119,10 @@ export class Guard implements McpBackend {
     const describe = traits.approvalText ?? tool.spec.meta.describe?.(args) ?? opts.name;
     const tainted = scopes.isTainted(scope.key);
 
-    if (traits.refuse) return refuse(traits.refuse);
+    if (traits.refuse) {
+      audit.append({ kind: "policy", conversationKey: scope.key, principal: owner.id, detail: { tool: opts.name, outcome: "refuse", reason: traits.refuse, summary: describe } });
+      return refuse(traits.refuse);
+    }
     if (traits.refuseIn?.includes(scope.kind)) return refuse(`${opts.name} is not available in a ${scope.kind} session.`);
     if (traits.blockedWhenTainted && tainted) {
       audit.append({ kind: "policy", conversationKey: scope.key, principal: owner.id, detail: { tool: opts.name, outcome: "deny", reason: "tainted session" } });
