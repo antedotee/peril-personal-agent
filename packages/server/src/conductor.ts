@@ -403,7 +403,7 @@ export class Conductor {
         const said = result.kind === "reply" ? cleanReply(result.text).bubbles.join(" ") : "";
         const done: TaskRecord =
           result.kind === "reply"
-            ? { key, brief, state: "done", startedAt, finishedAt: this.now().toISOString(), result: (said || "finished without a message").slice(0, 600) }
+            ? { key, brief, state: "done", startedAt, finishedAt: this.now().toISOString(), result: (said || "finished without a message").slice(0, 1500) }
             : { key, brief, state: "failed", startedAt, finishedAt: this.now().toISOString(), result: result.kind === "failed" ? result.message.slice(0, 300) : "Kiro needs signing in again" };
         this.saveTask(done);
         // The chat session never saw the deep session's words; this note is how it learns them.
