@@ -6,7 +6,6 @@
 
 export const NOTHING = "NOTHING";
 const OPEN_MARKER = /^\s*\[open:\s*(.+?)\]\s*$/im;
-const MAX_BUBBLES = 4;
 
 export interface Cleaned {
   bubbles: string[];
@@ -21,7 +20,7 @@ function stripMarkdown(text: string): string {
     .replace(/__(.+?)__/g, "$1")
     .replace(/^#{1,6}\s+/gm, "")
     .replace(/\[([^\]]+)\]\((https?:\/\/[^)]+)\)/g, "$1\n$2")
-    .replace(/^\s*[-*]\s+/gm, "- ");
+    .replace(/^[ \t]*[-*][ \t]+/gm, "- ");
 }
 
 export function cleanReply(raw: string): Cleaned {
@@ -29,16 +28,13 @@ export function cleanReply(raw: string): Cleaned {
   // Kiro sometimes ends a sentence with the NOTHING it was told to reply on its own.
   const body = stripMarkdown(raw.replace(OPEN_MARKER, "")).trim().replace(/\s*\bNOTHING$/, "").trim();
   if (!body || body === NOTHING) return { bubbles: [], openLoop: openMatch?.[1], silent: true };
-  const parts: string[] = [];
-  for (const para of body.split(/\n\s*\n/)) {
-    const lines = para.split("\n");
-    const links = lines.filter((l) => /^https?:\/\/\S+$/.test(l.trim()));
-    const words = lines.filter((l) => !/^https?:\/\/\S+$/.test(l.trim())).join("\n").trim();
-    if (words) parts.push(words);
-    parts.push(...links.map((l) => l.trim()));
-  }
-  const bubbles = parts.length > MAX_BUBBLES ? [...parts.slice(0, MAX_BUBBLES - 1), parts.slice(MAX_BUBBLES - 1).join("\n\n")] : parts;
-  return { bubbles, openLoop: openMatch?.[1], silent: false };
+  // One reply is one iMessage: paragraphs and links stay together, links on their own lines.
+  const text = body
+    .split(/\n\s*\n/)
+    .map((p) => p.split("\n").map((l) => l.trimEnd()).join("\n").trim())
+    .filter(Boolean)
+    .join("\n\n");
+  return { bubbles: [text], openLoop: openMatch?.[1], silent: false };
 }
 
 export function localTime(at: Date, tz: string): string {

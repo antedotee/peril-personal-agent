@@ -55,6 +55,8 @@ export interface ConductorDeps {
   transcribe?: (path: string) => Promise<string | undefined>;
   now?: () => Date;
   replyBudgetMs?: number;
+  /** How often the typing bubble is sent again while Kiro works. */
+  typingRefreshMs?: number;
   debounceMs?: number;
 }
 
@@ -311,10 +313,10 @@ export class Conductor {
           this.text("on it").catch((e: unknown) => this.logError("ack", e));
         }, this.deps.replyBudgetMs ?? 20_000)
       : undefined;
-    if (opts.ack) void line.typing(true).catch(() => undefined);
+    const typing = opts.ack ? this.keepTyping() : undefined;
     const result = await run.finally(() => {
       if (budget) clearTimeout(budget);
-      if (opts.ack) void line.typing(false).catch(() => undefined);
+      typing?.stop();
     });
     store.setScope({ key: opts.key, kind: opts.kind, ownerTurn: false });
     try {
@@ -325,6 +327,28 @@ export class Conductor {
       await this.deps.replan();
     }
     return result;
+  }
+
+  /**
+   * iMessage drops a typing bubble after a while and whenever a message is sent, so it is
+   * sent again on a short timer until the turn ends.
+   */
+  private keepTyping(): { stop: () => void } {
+    const { line } = this.deps;
+    let failed = false;
+    const start = () =>
+      void line.typing(true).catch((e: unknown) => {
+        if (!failed) this.logError("typing", e);
+        failed = true;
+      });
+    start();
+    const timer = setInterval(start, this.deps.typingRefreshMs ?? 12_000);
+    return {
+      stop: () => {
+        clearInterval(timer);
+        void line.typing(false).catch(() => undefined);
+      },
+    };
   }
 
   private async deliver(key: string, result: TurnResult, proactive: Proactive, acked: boolean): Promise<void> {

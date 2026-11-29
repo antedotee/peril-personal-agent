@@ -30,7 +30,7 @@ class RecordingHolds implements Holds {
   async release(name: string) { this.log.push(`release ${name}`); }
 }
 
-function setup(opts: { brain?: ScriptBrain; now?: () => Date; replyBudgetMs?: number; codes?: CodeBox; line?: FakeLine; runApproved?: ConstructorParameters<typeof Conductor>[0]["runApproved"] } = {}) {
+function setup(opts: { brain?: ScriptBrain; now?: () => Date; replyBudgetMs?: number; typingRefreshMs?: number; codes?: CodeBox; line?: FakeLine; runApproved?: ConstructorParameters<typeof Conductor>[0]["runApproved"] } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), "peril-conductor-"));
   const state = new StateDir(root);
   state.ensure();
@@ -61,6 +61,7 @@ function setup(opts: { brain?: ScriptBrain; now?: () => Date; replyBudgetMs?: nu
     ...(opts.runApproved ? { runApproved: opts.runApproved } : {}),
     debounceMs: 5,
     replyBudgetMs: opts.replyBudgetMs ?? 1000,
+    ...(opts.typingRefreshMs ? { typingRefreshMs: opts.typingRefreshMs } : {}),
     ...(opts.now ? { now: opts.now } : {}),
   });
   return { conductor, line, brain, holds, store, approvals, scheduler, replans: () => replans };
@@ -113,11 +114,11 @@ describe("Conductor, owner messages", () => {
     expect(line.texts()).toEqual(["on it", "here's the comparison"]);
   });
 
-  it("strips markdown and puts links in their own bubble", async () => {
+  it("strips markdown and keeps the link in the same message, on its own line", async () => {
     const { conductor, line } = setup({ brain: new ScriptBrain(() => reply("**Blue Tokai** has wifi\n[menu](https://bluetokai.com)")) });
     await conductor.onInbound(text("cafe?"));
     await conductor.settle();
-    expect(line.texts()).toEqual(["Blue Tokai has wifi\nmenu", "https://bluetokai.com"]);
+    expect(line.texts()).toEqual(["Blue Tokai has wifi\nmenu\nhttps://bluetokai.com"]);
   });
 
   it("asks the owner to log in again once an hour when Kiro's session expired", async () => {
@@ -311,6 +312,25 @@ describe("Conductor, bare replies", () => {
   });
 });
 
+describe("Conductor, typing", () => {
+  it("keeps the typing bubble up for the whole turn, through the 'on it' text, and stops it after", async () => {
+    let finish: (r: TurnResult) => void = () => undefined;
+    const brain = new ScriptBrain(() => new Promise<TurnResult>((r) => (finish = r)));
+    const { conductor, line } = setup({ brain, replyBudgetMs: 30, typingRefreshMs: 10 });
+    await conductor.onInbound(text("find me a cafe"));
+    const done = conductor.settle();
+    await Bun.sleep(80);
+    finish(reply("Blue Tokai on 12th Main."));
+    await done;
+    const kinds = line.actions.map((a) => (a.kind === "typing" ? `typing:${a.on}` : a.kind === "text" ? `text:${a.body}` : a.kind));
+    const onIt = kinds.indexOf("text:on it");
+    expect(onIt).toBeGreaterThan(0);
+    expect(kinds.slice(onIt).includes("typing:true")).toBe(true);
+    expect(kinds.filter((k) => k === "typing:true").length).toBeGreaterThanOrEqual(3);
+    expect(kinds.at(-1)).toBe("text:Blue Tokai on 12th Main.");
+    expect(kinds.lastIndexOf("typing:false")).toBeLessThan(kinds.length - 1);
+  });
+});
 describe("Conductor, background tasks", () => {
   it("tells the chat session what a finished task texted, and lists it as done", async () => {
     const brain = new ScriptBrain((t) => reply(t.includes("research flights") ? "Cheapest BLR to DEL on Fri is IndiGo at 7am, Rs 4,200." : "ok"));
