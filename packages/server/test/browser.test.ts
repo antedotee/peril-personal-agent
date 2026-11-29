@@ -27,6 +27,14 @@ describe("browser tools", () => {
     expect(calls.filter((c) => c[0] === "click")).toHaveLength(1);
   });
 
+  it("opens a restaurant's slot picker without asking, but not the step that books", async () => {
+    const { calls, run } = tools({ "@e1": "Book a table", "@e2": " Check availability ", "@e3": "Book now", "@e4": "Confirm booking", "@e5": "Book a table for 2 at 8pm" });
+    await run("browser_click", { ref: "@e1" });
+    await run("browser_click", { ref: "@e2" });
+    for (const ref of ["@e3", "@e4", "@e5"]) expect(JSON.stringify(await run("browser_click", { ref }))).toContain("browser_submit");
+    expect(calls.filter((c) => c[0] === "click")).toEqual([["click", "@e1"], ["click", "@e2"]]);
+  });
+
   it("presses only navigation keys", async () => {
     const { calls, run } = tools({});
     for (const key of ["Enter", "Space", "NumpadEnter", "Control+Enter", " "]) {

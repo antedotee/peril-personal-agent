@@ -18,6 +18,11 @@ export const agentBrowserCli: BrowserCli = async (args) => {
 /** Words on a button or link that commit Kartik to something. */
 export const COMMIT_LABEL =
   /\b(pay|place order|order now|buy|purchase|checkout|check out|confirm|book|reserve|submit|send|post|publish|share|invite|delete|remove|cancel|subscribe|sign up|register|enroll|apply|transfer|donate|allow|authori[sz]e|approve|accept|agree|continue|proceed|join|follow|yes|ok|okay|save|done|finish|update|change|unsubscribe|archive|report|block|close account|deactivate|terminate)\b/i;
+/**
+ * Buttons that only open a booking or availability picker. The exact label must match, so the
+ * final "Book", "Confirm booking" or "Book now" step still goes through browser_submit.
+ */
+export const OPENER_LABEL = /^(book a table|reserve a table|find a table|check availability|see availability|view availability|view slots|see slots|show slots|select time|select a time|choose time|pick a time)$/i;
 /** Cookie-banner dismissals that look like commits but only close the banner. */
 const DISMISS_LABEL = /^\s*(accept all( cookies)?|accept cookies|got it|close|dismiss|no,? thanks|not now|reject all( cookies)?|maybe later)\s*$/i;
 
@@ -66,7 +71,7 @@ export function browserTools(deps: { cli: BrowserCli; busy?: () => string | unde
       execute: async ({ ref }) => {
         const label = await cli(["get", "text", ref]);
         if (!label.ok || !normalizeLabel(label.out)) return { content: [{ type: "text", text: `${ref} has no readable label (an icon button?), so it is not clicked. If it commits, use browser_submit; otherwise describe it to Kartik.` }], isError: true };
-        if (COMMIT_LABEL.test(label.out) && !DISMISS_LABEL.test(label.out)) {
+        if (COMMIT_LABEL.test(label.out) && !DISMISS_LABEL.test(label.out) && !OPENER_LABEL.test(normalizeLabel(label.out))) {
           return { content: [{ type: "text", text: `"${label.out.slice(0, 60)}" commits Kartik. Use browser_submit with the page URL, this label and what it does.` }], isError: true };
         }
         return out(await cli(["click", ref]), `clicked ${ref}; snapshot to see the result`);
