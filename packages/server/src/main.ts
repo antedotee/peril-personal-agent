@@ -38,6 +38,7 @@ import { composioEventsHandler } from "./events.js";
 import { CodeBox, agentBrowserFill, codeTools } from "./codebox.js";
 import { whisperTranscriber } from "./voice.js";
 import { agentBrowserCli, browserTools } from "./browser.js";
+import { WatchStore, afterSend, checkWatches, composioThreads, followUpTools, sendOf, type ThreadApi } from "./threads.js";
 
 const env = loadEnv();
 const state = new StateDir(env.dataDir);
@@ -97,12 +98,16 @@ registry.registerMany(perilTools({ line, scopes: store, roots: [env.workspace, i
 const mailPlans = new MailPlanStore({ path: dbPath });
 const unsubPlans = new UnsubPlanStore({ path: dbPath });
 const calendarStore = new CalendarStore({ path: dbPath });
+const watches = new WatchStore(dbPath);
+let threadApi: ThreadApi | undefined;
 if (env.composio) {
   const transport = gatewayTransport({ baseUrl: env.composio.gatewayUrl });
   registry.registerMany(appsTools({ transport, userId: env.composio.userId, toolkits: env.composio.toolkits }));
   if (env.composio.toolkits.some((t) => t.toLowerCase() === "gmail")) {
     const api = composioMail({ transport, userId: env.composio.userId });
     registry.registerMany(mailTools({ api, plans: mailPlans }));
+    threadApi = composioThreads({ transport, userId: env.composio.userId });
+    registry.registerMany(followUpTools({ store: watches, api: threadApi, owner: env.owner.email ?? "" }));
     registry.registerMany(unsubscribeTools({ api, plans: mailPlans, unsubs: unsubPlans, owner: env.owner.email ?? "", memory: () => memory.readDurable() }));
   }
   if (env.composio.toolkits.some((t) => t.toLowerCase() === "googlecalendar")) {
@@ -127,7 +132,22 @@ const brain = new Brain({
 
 const owner = { kind: "owner" as const, id: "owner", tier: "owner" as const, displayName: env.owner.name };
 const classify = makeClassifier({ toolkits: env.composio?.toolkits ?? [], mailPlans, unsubPlans, calendar: calendarStore });
-const guard = new Guard({ registry, policy, approvals, audit, receipts, state, scopes: store, owner, classify, requestApproval: (a, call) => conductor.requestApproval(a, call) });
+const guard = new Guard({
+  registry,
+  policy,
+  approvals,
+  audit,
+  receipts,
+  state,
+  scopes: store,
+  owner,
+  classify,
+  requestApproval: (a, call) => conductor.requestApproval(a, call),
+  afterCall: ({ name, args, text }) => {
+    const sent = sendOf(name, args, text);
+    if (sent) afterSend(watches, { ...sent, now: new Date() });
+  },
+});
 
 const tickUrl = env.publicUrl && env.tickKey ? `${env.publicUrl}/tick?key=${encodeURIComponent(env.tickKey)}` : undefined;
 const planner = new WakePlanner({
@@ -157,6 +177,7 @@ conductor = new Conductor({
   watchers,
   codes,
   runApproved: (call) => guard.call(call),
+  ...(threadApi ? { followUps: { check: (now: Date) => checkWatches({ store: watches, api: threadApi!, owner: env.owner.email ?? "", now }), nextDue: () => watches.nextDue() } } : {}),
   ...(() => {
     const transcribe = whisperTranscriber({ whisperBin: process.env.PERIL_WHISPER_BIN ?? "whisper-cli", model: process.env.PERIL_WHISPER_MODEL ?? path.join(env.dataDir, "models", "ggml-base.bin") });
     return transcribe ? { transcribe } : {};
@@ -203,9 +224,18 @@ const pub = publicApp({
         secret: env.composioWebhookSecret,
         firstSight: (id) => store.firstSight(id),
         memory: () => memory.readDurable(),
+        owner: env.owner.email ?? "",
+        watched: (threadId) => {
+          const w = threadId ? watches.get(threadId) : undefined;
+          return w && (w.state === "watching" || w.state === "due") ? w : undefined;
+        },
         onSkipped: (e) => audit.append({ kind: "inbound", detail: { appEvent: e.slug, skipped: true } }),
-        onImportant: (e, why) =>
-          conductor.eventTurn({ id: e.id, source: e.slug, body: why.body, instruction: `New ${e.slug.toLowerCase().replace(/_/g, " ")} (${why.reason}). Decide whether Kartik needs to know now; if so, write one short text.` }),
+        onImportant: (e, why) => {
+          const threadId = String(e.data.thread_id ?? e.data.threadId ?? "");
+          const w = threadId ? watches.get(threadId) : undefined;
+          if (w && (w.state === "watching" || w.state === "due")) watches.move(threadId, "replied");
+          return conductor.eventTurn({ id: e.id, source: e.slug, body: why.body, instruction: `New ${e.slug.toLowerCase().replace(/_/g, " ")} (${why.reason}). Decide whether Kartik needs to know now; if so, write one short text.` });
+        },
       })
     : undefined,
 });
@@ -213,6 +243,7 @@ const local = localApp(guard, { token: mcpToken });
 if (line instanceof FakeLine) {
   // Local development only: with Photon configured this route does not exist.
   const devLine = line;
+  local.post("/dev/tick", async (c) => c.json(await conductor.onTick()));
   local.post("/dev/say", async (c) => {
     const body = (await c.req.json()) as { text?: string };
     await onEvent({ kind: "text", id: `dev_${Date.now()}`, from: env.owner.phone, spaceId: "dev", at: new Date(), text: String(body.text ?? "") });

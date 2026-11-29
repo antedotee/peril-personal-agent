@@ -2,7 +2,7 @@
 # A second Peril on the same Sprite for live checks: no iMessage, no wake-ups, its own state.
 # It uses the real Kiro login and the real Composio connection, so it acts on the connected
 # Google account. Drive it with `say`; it prints what Peril would have texted.
-#   lab.sh start | say "<text>" | audit [n] | log [n] | stop
+#   lab.sh start | say "<text>" | tick | audit [n] | log [n] | stop
 set -euo pipefail
 REPO="$(cd "$(dirname "$0")/../.." && pwd)"
 MAIN="${PERIL_DATA_DIR:-$HOME/.peril}"
@@ -41,8 +41,9 @@ stop() {
 case "${1:-}" in
   start) start ;;
   say) say "${2:?text}" ;;
+  tick) curl -s -m 300 -XPOST "http://127.0.0.1:$((PORT + 1))/dev/tick"; echo ;;
   audit) tail -n "${2:-20}" "$LAB/audit.jsonl" ;;
   log) tail -n "${2:-40}" "$LAB/lab.log" ;;
   stop) stop ;;
-  *) echo "usage: lab.sh start | say \"<text>\" | audit [n] | log [n] | stop" >&2; exit 2 ;;
+  *) echo "usage: lab.sh start | say \"<text>\" | tick | audit [n] | log [n] | stop" >&2; exit 2 ;;
 esac

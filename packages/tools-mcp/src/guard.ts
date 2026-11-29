@@ -76,6 +76,8 @@ export interface GuardDeps {
   classify: Classifier;
   /** Text the owner an approval request. The server keeps the exact call so it can run it on 👍 without a model. */
   requestApproval: (approval: Approval, call: { name: string; args: unknown; scope: string }) => Promise<void>;
+  /** Told about every call that succeeded, with its result text before any wrapping. */
+  afterCall?: (call: { name: string; args: unknown; text: string }) => void;
   now?: () => Date;
 }
 
@@ -206,6 +208,13 @@ export class Guard implements McpBackend {
     }
     const isError = typeof result !== "string" && result.isError === true;
     if (callKey) receipts.finish({ callKey, ok: !isError, resultSummary: summaryOf(result) });
+    if (!isError) {
+      try {
+        this.deps.afterCall?.({ name: opts.name, args, text: typeof result === "string" ? result : result.content.map((c) => (c.type === "text" ? c.text : "")).join("\n") });
+      } catch (error) {
+        audit.append({ kind: "error", conversationKey: scope.key, principal: owner.id, detail: { where: "afterCall", message: error instanceof Error ? error.message : String(error) } });
+      }
+    }
     audit.append({ kind: "tool_call", conversationKey: scope.key, principal: owner.id, detail: { tool: opts.name, isError, summary: describe } });
     if (traits.taints && !isError) {
       scopes.taint(scope.key, traits.source ?? opts.name);

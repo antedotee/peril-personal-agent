@@ -11,6 +11,12 @@ const now = new Date("2026-11-26T08:00:00Z");
 const memory = "# Memory\n- Rahul Sharma (rahul@acme.in) is Kartik's cofounder.\n";
 
 describe("Composio events", () => {
+  it("wakes Kiro for a reply on a watched thread from someone Peril does not know", () => {
+    const event = { id: "e1", slug: "GMAIL_NEW_GMAIL_MESSAGE", data: { sender: "Rahul <rahul@new.in>", subject: "Re: coffee", thread_id: "t1", message_text: "Thursday works" } };
+    const watched = (id: string) => (id === "t1" ? { purpose: "scheduling", subject: "coffee" } : undefined);
+    expect(importanceOf(event, { memory: "", now: new Date(), owner: "kartik@gmail.com", watched })?.reason).toContain("scheduling");
+    expect(importanceOf({ ...event, data: { ...event.data, sender: "kartik@gmail.com" } }, { memory: "", now: new Date(), owner: "kartik@gmail.com", watched })).toBeUndefined();
+  });
   it("verifies the Standard Webhooks signature and rejects stale or forged ones", () => {
     const secret = "whsec_test";
     const body = '{"type":"composio.trigger.message"}';

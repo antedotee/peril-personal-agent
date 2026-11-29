@@ -57,7 +57,7 @@ export function emailAddressOf(from: string): string {
  * Peril's memory (Kartik told Peril about them) or its subject looks urgent and not like
  * bulk mail. A calendar change matters when it starts within a day.
  */
-export function importanceOf(event: AppEvent, ctx: { memory: string; now: Date }): Importance {
+export function importanceOf(event: AppEvent, ctx: { memory: string; now: Date; owner?: string; watched?: (threadId: string) => { purpose: string; subject: string } | undefined }): Importance {
   const slug = event.slug.toUpperCase();
   const d = event.data;
   if (slug.startsWith("GMAIL_")) {
@@ -65,6 +65,10 @@ export function importanceOf(event: AppEvent, ctx: { memory: string; now: Date }
     const subject = str(d.subject);
     const preview = str(d.message_text ?? d.preview ?? d.snippet).slice(0, 1500);
     const address = emailAddressOf(from);
+    const watch = ctx.watched?.(str(d.thread_id ?? d.threadId));
+    if (watch && address && address !== ctx.owner?.toLowerCase()) {
+      return { reason: `reply on a thread Peril is watching (${watch.purpose})`, body: `From: ${from}\nSubject: ${subject}\n\n${preview}` };
+    }
     const memory = ctx.memory.toLowerCase();
     const local = address.split("@")[0] ?? "";
     const known = Boolean(address) && (memory.includes(address) || (local.length >= 4 && !/^(info|hello|support|team|noreply|no-reply|admin|notifications?)$/.test(local) && memory.includes(local)));
@@ -86,6 +90,8 @@ export interface EventHandlerDeps {
   secret: string;
   firstSight: (id: string) => boolean;
   memory: () => string;
+  owner?: string;
+  watched?: (threadId: string) => { purpose: string; subject: string } | undefined;
   now?: () => Date;
   onImportant: (event: AppEvent, why: NonNullable<Importance>) => Promise<void>;
   onSkipped?: (event: AppEvent) => void;
@@ -101,7 +107,7 @@ export function composioEventsHandler(deps: EventHandlerDeps): (request: Request
     if (!id || !verifyComposio({ secret: deps.secret, id, timestamp, signature, body })) return new Response("bad signature", { status: 401 });
     const event = parseComposio(body, id);
     if (!event || !deps.firstSight(`composio:${id}`)) return new Response("ok");
-    const why = importanceOf(event, { memory: deps.memory(), now: (deps.now ?? (() => new Date()))() });
+    const why = importanceOf(event, { memory: deps.memory(), now: (deps.now ?? (() => new Date()))(), ...(deps.owner ? { owner: deps.owner } : {}), ...(deps.watched ? { watched: deps.watched } : {}) });
     if (!why) {
       deps.onSkipped?.(event);
       return new Response("ok");

@@ -14,6 +14,7 @@ import type { PerilStore } from "./store.js";
 import { cleanReply, localTime } from "./text.js";
 import type { WatcherStore } from "./watchers.js";
 import type { CodeBox } from "./codebox.js";
+import type { WatchOutcome } from "./threads.js";
 import { wrapExternal } from "@peril/tools-mcp";
 
 export interface BrainLike {
@@ -44,6 +45,8 @@ export interface ConductorDeps {
   saveFile?: (path: string, data: Buffer) => Promise<void>;
   watchers?: WatcherStore;
   codes?: CodeBox;
+  /** Email threads Peril is waiting on: checked on each tick, in code. */
+  followUps?: { check: (now: Date) => Promise<WatchOutcome[]>; nextDue: () => Date | undefined };
   /** Turns a voice memo into text, when whisper is installed. */
   transcribe?: (path: string) => Promise<string | undefined>;
   now?: () => Date;
@@ -407,6 +410,10 @@ export class Conductor {
         this.note(OWNER_KEY, `Watcher ${outcome.watcher.id} (${outcome.watcher.description}) has failed 3 times: ${outcome.error}`);
       }
     }
+    for (const outcome of (await this.deps.followUps?.check(now).catch((e: unknown) => (this.logError("follow-ups", e), []))) ?? []) {
+      fired.push(`follow-up:${outcome.kind}:${outcome.watch.threadId}`);
+      await this.onWatch(outcome).catch((e: unknown) => this.logError(`watch ${outcome.watch.threadId}`, e));
+    }
     const loops = store.openLoops();
     const oldest = loops[0];
     if (oldest && now.getTime() - Date.parse(oldest.at) >= FOLLOW_UP_AFTER_MS) {
@@ -424,6 +431,28 @@ export class Conductor {
       await this.deps.replan();
     }
     return { fired };
+  }
+
+  /** A reply wakes Kiro in an event session; a due or abandoned watch is a plain text from code. */
+  private async onWatch(outcome: WatchOutcome): Promise<void> {
+    const w = outcome.watch;
+    const who = w.counterparts.join(", ") || "them";
+    if (outcome.kind === "replied") {
+      const m = outcome.message;
+      const instruction =
+        w.purpose === "scheduling"
+          ? `A reply arrived on the scheduling thread "${w.subject}". Follow the scheduling skill's "Handle the reply" step: if a slot was accepted, book it with calendar_book and the guests (that asks Kartik); otherwise tell Kartik in one short text.`
+          : `A reply arrived on "${w.subject}", a thread Peril was watching${w.note ? ` (${w.note})` : ""}. Tell Kartik in one short text who replied and what they need.`;
+      await this.eventTurn({ id: `reply-${m.id}`, source: `reply from ${m.sender}`, body: `From: ${m.sender}\nSubject: ${m.subject}\n\n${m.preview}`, instruction });
+      return;
+    }
+    const since = localTime(new Date(w.since), this.deps.owner.timezone);
+    if (outcome.kind === "due") {
+      this.note(OWNER_KEY, `Follow-up offered on thread ${w.threadId}, "${w.subject}" with ${who}. If Kartik says yes, draft a short nudge and send it with GMAIL_REPLY_TO_THREAD on that thread.`);
+      await this.say(`no reply from ${who} on "${w.subject}" since ${since}. want me to send a nudge?`, "initiative");
+      return;
+    }
+    await this.say(`still nothing from ${who} on "${w.subject}" after ${w.nudges} nudges, so I've stopped following it`, "initiative");
   }
 
   private async fire(entry: ScheduleEntry): Promise<void> {
@@ -470,6 +499,8 @@ export class Conductor {
     if (loop) times.push(Date.parse(loop.at) + FOLLOW_UP_AFTER_MS);
     const watcher = this.deps.watchers?.nextDue();
     if (watcher) times.push(watcher.getTime());
+    const thread = this.deps.followUps?.nextDue();
+    if (thread) times.push(thread.getTime());
     return times.length ? new Date(Math.min(...times)) : undefined;
   }
 }

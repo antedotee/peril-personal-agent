@@ -31,6 +31,7 @@ const ROWS: Readonly<Record<string, Row>> = {
   journal_append: { ...PLAIN, askWhenTainted: true },
   schedule_create: { ...PLAIN, askWhenTainted: true },
   watcher_create: { ...PLAIN, askWhenTainted: true },
+  mail_follow_up: { ...PLAIN, askWhenTainted: true },
 };
 
 function field(args: unknown, key: string): string {
@@ -49,6 +50,8 @@ function confirmText(name: string, args: unknown): string | undefined {
       return `schedule "${field(args, "prompt")}" ${field(args, "cron") ? `on cron ${field(args, "cron")}` : `at ${field(args, "at")}`}${field(args, "tz") ? ` (${field(args, "tz")})` : ""}`;
     case "watcher_create":
       return `watch ${field(args, "spec")} every ${field(args, "everyMinutes")} min`;
+    case "mail_follow_up":
+      return `follow up on email thread ${field(args, "threadId")} in ${field(args, "days") || "3"} days${field(args, "note") ? ` (${field(args, "note")})` : ""}`;
     case "browser_submit":
       return `${field(args, "what")} (button "${field(args, "label")}" on ${field(args, "url")})`;
     default:
