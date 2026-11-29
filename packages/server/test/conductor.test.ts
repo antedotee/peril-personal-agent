@@ -279,6 +279,22 @@ describe("Conductor, bare replies", () => {
     expect(approvals.get(pending.token)?.status).toBe("denied");
     expect(ran).toHaveLength(0);
   });
+  it("texts a pending approval again when Kiro points Kartik at it, so his plain yes answers it", async () => {
+    const ran: unknown[] = [];
+    const { conductor, approvals } = setup({
+      brain: new ScriptBrain(() => reply("That archive is still waiting for your 👍.")),
+      runApproved: async (c) => (ran.push(c), { content: [{ type: "text", text: "archived" }] }),
+    });
+    const a = approvals.create({ conversationKey: "owner", requestedBy: "owner", summary: "archive 585 emails", capability: "plans.commit", toolName: "mail_organize_apply", argsHash: "h" });
+    await conductor.requestApproval(a, { name: "mail_organize_apply", args: { planId: "p_1" }, scope: "owner" });
+    await conductor.say("something else entirely", "requested");
+    await conductor.onInbound(text("did the archive happen?"));
+    await conductor.settle();
+    await conductor.onInbound(text("yes"));
+    await conductor.settle();
+    expect(approvals.get(a.token)?.status).toBe("approved");
+    expect(ran).toHaveLength(1);
+  });
   it("only the session that raised an approval sees it in its prompt", async () => {
     const { conductor, approvals, brain } = setup();
     approvals.create({ conversationKey: "event:5", requestedBy: "owner", summary: "remember: injected text", capability: "plans.commit", toolName: "memory_write", argsHash: "h" });

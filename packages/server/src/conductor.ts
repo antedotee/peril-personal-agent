@@ -60,6 +60,8 @@ const AUTH_NOTICE_EVERY_MS = 60 * 60 * 1000;
 
 export type Proactive = "requested" | "initiative";
 
+const POINTS_AT_APPROVAL = /👍|thumbs.?up|approv|waiting (for|on) (you|your)/i;
+
 export class Conductor {
   private readonly now: () => Date;
   private buffer: string[] = [];
@@ -301,8 +303,15 @@ export class Conductor {
       return;
     }
     for (const bubble of cleaned.bubbles) await this.say(bubble, proactive);
+    const { approvals } = this.deps;
     const raised = this.raisedInTurn.get(key);
-    if (raised && this.deps.approvals.get(raised)?.status === "pending") this.deps.approvals.markPrompted(raised);
+    if (raised && approvals.get(raised)?.status === "pending") {
+      approvals.markPrompted(raised);
+      return;
+    }
+    // Kiro pointed Kartik at an approval he can no longer answer with a plain yes: put it last again.
+    const waiting = approvals.pending().filter((a) => a.conversationKey === key).at(-1);
+    if (waiting && !approvals.promptedToken() && cleaned.bubbles.some((b) => POINTS_AT_APPROVAL.test(b))) await this.requestApproval(waiting);
   }
 
   /** Text the owner. Messages Peril starts on its own wait out quiet hours. */
