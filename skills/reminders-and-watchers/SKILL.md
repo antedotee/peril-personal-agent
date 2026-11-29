@@ -6,6 +6,9 @@ description: Set reminders and watch things for Kartik at the lowest cost. Use f
 
 Peril pays for every model call, so time-based and change-based jobs avoid the model unless they need judgment.
 
+## Watchers that need JavaScript
+Shops, airlines and ticket sites often show prices only after JavaScript runs, so a plain watcher reads nothing. Add `via: "firecrawl"` to the spec. Each check costs one Firecrawl credit, so these run at most every 120 minutes; 360 is usually enough.
+
 ## Reminders
 - Something to get done with no exact time ("sort out my PAN card", "renew insurance next week"): a to-do in the ledger, `ledger_add` kind `todo`. The brief mentions it the day before its due day, and the Sunday review chases it after a week untouched.
 

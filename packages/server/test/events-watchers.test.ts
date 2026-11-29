@@ -89,6 +89,25 @@ describe("watchers", () => {
     expect((await store.runDue()).map((o) => o.kind)).toEqual(["quiet"]);
   });
 
+  it("reads a fare page through Firecrawl when asked, no more than every 2 hours", async () => {
+    const t = new Date("2026-12-01T00:00:00Z");
+    const state = new StateDir(fs.mkdtempSync(path.join(os.tmpdir(), "peril-fc-watch-")));
+    state.ensure();
+    const plain: string[] = [];
+    const viaFirecrawl: string[] = [];
+    const store = new WatcherStore(state, {
+      fetcher: async (url) => (plain.push(url), { ok: true, text: "<p>loading</p>" }),
+      firecrawl: async (url) => (viaFirecrawl.push(url), { ok: true, text: "IndiGo 6E 2131 ₹ 8,232" }),
+      now: () => t,
+    });
+    const { watcher, value } = await store.create({ description: "BLR-DEL under 7k", spec: { ...spec, url: "https://flights.example/blr-del", via: "firecrawl" }, everyMinutes: 15 });
+    expect(value).toBe("8,232");
+    expect(watcher.everyMinutes).toBe(120);
+    expect(viaFirecrawl).toEqual(["https://flights.example/blr-del"]);
+    expect(plain).toEqual([]);
+    await expect(new WatcherStore(state, { now: () => t }).create({ description: "x", spec: { ...spec, via: "firecrawl" }, everyMinutes: 120 })).rejects.toThrow("Firecrawl is not set up");
+  });
+
   it("refuses a spec that matches nothing, and counts failures without waking anyone", async () => {
     const { store, advance } = setup(["<p>sold out</p>", price(1), ]);
     await expect(store.create({ description: "x", spec, everyMinutes: 60 })).rejects.toThrow("matched nothing");

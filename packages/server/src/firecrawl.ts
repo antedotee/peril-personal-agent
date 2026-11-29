@@ -129,6 +129,16 @@ export function firecrawlTools(deps: FirecrawlDeps): RegisteredTool[] {
   return [search, scrape];
 }
 
+/** A watcher fetcher: the page as markdown from India, for pages a plain fetch cannot read. */
+export function firecrawlFetcher(deps: FirecrawlDeps): (url: string) => Promise<{ ok: true; text: string } | { ok: false; reason: string }> {
+  return async (url) => {
+    const out = await call(deps, "/scrape", { url, formats: ["markdown"], onlyMainContent: true, blockAds: true, removeBase64Images: true, location: { country: "IN" } });
+    if (!out.ok) return out;
+    const markdown = str(((out.data.data ?? {}) as Json).markdown);
+    return markdown ? { ok: true, text: markdown } : { ok: false, reason: "Firecrawl returned an empty page" };
+  };
+}
+
 /** For doctor: whether the key works and how many credits are left. Costs nothing. */
 export async function firecrawlCredits(deps: FirecrawlDeps): Promise<{ ok: true; remaining: number; plan: number; ends: string } | { ok: false; reason: string }> {
   const doFetch = deps.fetchImpl ?? fetch;

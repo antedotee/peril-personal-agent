@@ -19,7 +19,12 @@ const Condition = Type.Object({
   value: Type.Optional(Type.Union([Type.Number(), Type.String()])),
 });
 
-export const WatchSpec = Type.Object({ url: Type.String(), extract: Extract, condition: Condition });
+export const WatchSpec = Type.Object({
+  url: Type.String(),
+  extract: Extract,
+  condition: Condition,
+  via: Type.Optional(Type.Literal("firecrawl", { description: "Read the page through Firecrawl, for fares and shops that need JavaScript. 1 credit a check, so at most every 120 min." })),
+});
 export type WatchSpec = Static<typeof WatchSpec>;
 
 export interface Watcher {
@@ -42,6 +47,8 @@ export type PageFetcher = (url: string) => Promise<{ ok: true; text: string } | 
 
 const FILE = "watchers.json";
 const MIN_EVERY = 5;
+/** Firecrawl checks cost a credit each; a fare or price does not need checking more often. */
+const MIN_EVERY_FIRECRAWL = 120;
 const BODY_CAP = 512 * 1024;
 
 export const publicFetcher: PageFetcher = async (url) => {
@@ -110,13 +117,16 @@ export function conditionHolds(spec: WatchSpec, value: string, previous: string 
 export class WatcherStore {
   constructor(
     private readonly state: StateDir,
-    private readonly opts: { fetcher?: PageFetcher; now?: () => Date } = {},
+    private readonly opts: { fetcher?: PageFetcher; firecrawl?: PageFetcher; now?: () => Date } = {},
   ) {}
 
   private now(): Date {
     return (this.opts.now ?? (() => new Date()))();
   }
 
+  private fetcherFor(spec: WatchSpec): PageFetcher {
+    return spec.via === "firecrawl" && this.opts.firecrawl ? this.opts.firecrawl : (this.opts.fetcher ?? publicFetcher);
+  }
   list(): Watcher[] {
     return this.state.readJson<Watcher[]>(FILE, []);
   }
@@ -128,7 +138,8 @@ export class WatcherStore {
   /** Check the spec once, then save it. Returns the value it read, so Kiro can confirm it is the right one. */
   async create(input: { description: string; spec: WatchSpec; everyMinutes: number }): Promise<{ watcher: Watcher; value: string }> {
     if (input.spec.extract.kind === "regex") new RegExp(input.spec.extract.pattern);
-    const page = await (this.opts.fetcher ?? publicFetcher)(input.spec.url);
+    if (input.spec.via === "firecrawl" && !this.opts.firecrawl) throw new Error("Firecrawl is not set up on this Peril; watch the page without via");
+    const page = await this.fetcherFor(input.spec)(input.spec.url);
     if (!page.ok) throw new Error(`could not read ${input.spec.url}: ${page.reason}`);
     const value = extractValue(input.spec, page.text);
     if (value === undefined) throw new Error("the extract matched nothing on the page; adjust the path or pattern");
@@ -136,8 +147,8 @@ export class WatcherStore {
       id: `w${this.now().getTime().toString(36)}`,
       description: input.description.slice(0, 200),
       spec: input.spec,
-      everyMinutes: Math.max(MIN_EVERY, Math.round(input.everyMinutes)),
-      nextRunAt: new Date(this.now().getTime() + Math.max(MIN_EVERY, input.everyMinutes) * 60_000).toISOString(),
+      everyMinutes: Math.max(input.spec.via === "firecrawl" ? MIN_EVERY_FIRECRAWL : MIN_EVERY, Math.round(input.everyMinutes)),
+      nextRunAt: new Date(this.now().getTime() + Math.max(input.spec.via === "firecrawl" ? MIN_EVERY_FIRECRAWL : MIN_EVERY, input.everyMinutes) * 60_000).toISOString(),
       lastHash: hashOf(value),
       lastValue: value.slice(0, 200),
       failures: 0,
@@ -161,13 +172,12 @@ export class WatcherStore {
   /** Check every due watcher. No model is involved here. */
   async runDue(): Promise<WatchOutcome[]> {
     const now = this.now();
-    const fetcher = this.opts.fetcher ?? publicFetcher;
     const list = this.list();
     const outcomes: WatchOutcome[] = [];
     for (const w of list) {
       if (Date.parse(w.nextRunAt) > now.getTime()) continue;
       w.nextRunAt = new Date(now.getTime() + w.everyMinutes * 60_000).toISOString();
-      const page = await fetcher(w.spec.url).catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : String(e) }));
+      const page = await this.fetcherFor(w.spec)(w.spec.url).catch((e: unknown) => ({ ok: false as const, reason: e instanceof Error ? e.message : String(e) }));
       const value = page.ok ? extractValue(w.spec, page.text) : undefined;
       if (value === undefined) {
         w.failures += 1;

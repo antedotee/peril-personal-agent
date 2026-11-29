@@ -28,6 +28,10 @@ Two or three options in one text, best first, with the total and the trade-off:
 "IndiGo 6E 2131, 7:05 to 9:50, nonstop, ₹8,232 with a bag. Air India 9:30 to 12:15, ₹9,082, better seat. I'd take IndiGo. Book it?"
 Cheaper alternatives are worth a line: a nearby date, a nearby airport, a train for short routes.
 
+## Watch a fare
+
+"Tell me if BLR-DEL on the 14th drops under ₹7,000": `watcher_create` on the airline's or Google Flights' results page for that date, with `via: "firecrawl"` (fares need JavaScript), extract `regex` on the price, condition `lt` 7000, every 360 minutes. Say how often it checks. Remove it with `watcher_remove` once he books or the date passes.
+
 ## Book
 
 1. On his yes, open the booking page in the browser and enter traveller details from memory. Ask for anything missing; never guess a passport or ID number.

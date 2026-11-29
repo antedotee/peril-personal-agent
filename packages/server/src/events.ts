@@ -47,7 +47,7 @@ const URGENT = /\b(urgent|asap|today|tomorrow|deadline|overdue|invoice|payment d
 const MONEY = /\b(receipt|invoice|bill (?:is )?(?:due|generated|ready)|payment due|due date|renew(?:s|al|ed)?|subscription|trial (?:ends|ending|expires)|auto-?debit|autopay|mandate|booking (?:is )?confirmed|e-?ticket|order (?:is )?confirmed|expir(?:es|ing|y))\b/i;
 const PROMO = /\b(sale|% off|offer ends|deal|discount|cashback offer|coupon)\b/i;
 const MONEY_INSTRUCTION =
-  "This looks like money or a booking: a bill, receipt, renewal, subscription charge, trial ending, order or ticket. If it is real and Kartik's, record it with ledger_add (call ledger_list first and reuse the same title to update a row). If it is due or expires today, or a free trial turns paid within 24 hours, call alert_owner. Text Kartik one short line if it is due within 3 days or charges more than before; otherwise reply NOTHING.";
+  "This looks like money or a booking: a bill, receipt, renewal, subscription charge, trial ending, order or ticket. If it is real and Kartik's, record it with ledger_add (call ledger_list first and reuse the same title to update a row). If it confirms or changes a flight, train, hotel, show or appointment, check calendar_agenda for that day: if it is not on his calendar, calendar_book a hold with no guests (title like 'BLR → DEL 6E 2131', the place as location), and if it overlaps a meeting, tell him which one. If it is due or expires today, or a free trial turns paid within 24 hours, call alert_owner. Text Kartik one short line if it is due within 3 days or charges more than before; otherwise reply NOTHING.";
 const NOISE = /\b(newsletter|unsubscribe|no-?reply|promo|sale|% off|digest|verification code|one-time password|otp)\b/i;
 
 function str(v: unknown): string {

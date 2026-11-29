@@ -38,7 +38,7 @@ import { composioEventsHandler } from "./events.js";
 import { CodeBox, agentBrowserFill, codeTools } from "./codebox.js";
 import { whisperTranscriber } from "./voice.js";
 import { agentBrowserCli, browserTools } from "./browser.js";
-import { firecrawlTools } from "./firecrawl.js";
+import { firecrawlFetcher, firecrawlTools } from "./firecrawl.js";
 import { ComposioMeter } from "./usage.js";
 import { LedgerStore, ledgerTools } from "./ledger.js";
 import { Checkins, waitingLine, waitingOnKartik } from "./loops.js";
@@ -89,7 +89,7 @@ const holds = env.spriteSocket ? spriteHolds(env.spriteSocket) : noHolds;
 
 const registry = new ToolRegistry();
 let conductor: Conductor;
-const watchers = new WatcherStore(state);
+const watchers = new WatcherStore(state, env.firecrawl ? { firecrawl: firecrawlFetcher({ apiKey: env.firecrawl.apiKey }) } : {});
 // image_generate needs a paid key; approval_settle is replaced by tapbacks and plain yes/no, settled in code.
 registry.registerMany(coreTools({ memory, scheduler, approvals, audit, config, outbox, workspaceDir: env.workspace }).filter((t) => !["image_generate", "approval_settle"].includes(t.spec.name)));
 registry.register(memorySearchTool(new MemoryIndex(state)));
@@ -110,6 +110,11 @@ const screen = new ScreenDesk({
   },
   onReturn: (h, outcome, pageUrl) => {
     audit.append({ kind: "inbound", conversationKey: "owner", principal: "owner", detail: { screen: outcome, reason: h.reason } });
+    // A checkout or login left half-done is unfinished work: the brief and the Sunday review chase it.
+    if (outcome !== "done") {
+      const tomorrow = new Intl.DateTimeFormat("en-CA", { timeZone: env.owner.timezone, year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(Date.now() + 24 * 3600 * 1000));
+      ledger.upsert({ kind: "todo", title: `Finish: ${h.reason}`.slice(0, 120), merchant: URL.parse(pageUrl ?? "")?.host || "browser", due: tomorrow, source: "handover", note: "the screen handover was not finished" });
+    }
     conductor.noteForChat(returnNote(h, outcome, pageUrl, env.owner.name));
   },
 });
