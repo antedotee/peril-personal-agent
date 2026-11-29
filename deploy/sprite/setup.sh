@@ -62,9 +62,10 @@ KIRO_PERMS="$HOME/.kiro/settings/permissions.yaml"
 if grep -qE '^PERIL_COMPOSIO_GATEWAY=.+' "$ENV_FILE"; then
   if [ ! -f "$KIRO_PERMS" ] || grep -q '^# managed by peril' "$KIRO_PERMS"; then
     mkdir -p "$(dirname "$KIRO_PERMS")"
-    printf '# managed by peril setup.sh\nrules:\n  - capability: shell\n    effect: deny\n' >"$KIRO_PERMS"
+    # Kiro's own web tools skip Peril's outside-text wrapping and taint; Peril's web_fetch and firecrawl_* replace them.
+    printf '# managed by peril setup.sh\nrules:\n  - capability: shell\n    effect: deny\n  - capability: web_fetch\n    effect: deny\n  - capability: web_search\n    effect: deny\n' >"$KIRO_PERMS"
     chmod 600 "$KIRO_PERMS"
-    echo "shell denied for Kiro"
+    echo "shell and Kiro's own web tools denied for Kiro"
   else
     echo "WARN: $KIRO_PERMS exists and is not Peril's; add a shell deny rule to it by hand"
   fi
