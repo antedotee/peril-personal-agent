@@ -75,12 +75,12 @@ say so in one line.
 3. A sender that "needs a click on their site" comes back with its link. Use the
    browser (skill `browser-errands`), and confirm the page says unsubscribed. A sender
    with no link: offer a Gmail filter that skips the inbox instead.
-3. Cancelling a paid subscription: find the account page, and when it asks to
+4. Cancelling a paid subscription: find the account page, and when it asks to
    log in, a live takeover (ask the owner to open the agent-browser stream) with reason "Log in to cancel the Acme
    subscription". Walk the cancellation flow after the owner hands back. Read
    the final confirmation and save a screenshot to `workspace/email/`.
-4. Never accept retention offers or make changes to billing without asking.
-5. Report: what was cancelled, the effective date, any refund mentioned.
+5. Never accept retention offers or make changes to billing without asking.
+6. Report: what was cancelled, the effective date, any refund mentioned.
 
 ## Voice
 
