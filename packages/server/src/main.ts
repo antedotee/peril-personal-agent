@@ -39,6 +39,7 @@ import { CodeBox, agentBrowserFill, codeTools } from "./codebox.js";
 import { whisperTranscriber } from "./voice.js";
 import { agentBrowserCli, browserTools } from "./browser.js";
 import { firecrawlTools } from "./firecrawl.js";
+import { ComposioMeter } from "./usage.js";
 import { ScreenDesk, returnNote } from "./screen.js";
 import { HeadsUps } from "./agenda.js";
 import { WatchStore, afterSend, checkWatches, composioThreads, followUpTools, sendOf, type ThreadApi } from "./threads.js";
@@ -118,9 +119,10 @@ const unsubPlans = new UnsubPlanStore({ path: dbPath });
 const calendarStore = new CalendarStore({ path: dbPath });
 const watches = new WatchStore(dbPath);
 let threadApi: ThreadApi | undefined;
+const meter = new ComposioMeter({ store, alert: (text) => conductor.say(text, "initiative") });
 let headsUps: HeadsUps | undefined;
 if (env.composio) {
-  const transport = gatewayTransport({ baseUrl: env.composio.gatewayUrl });
+  const transport = meter.wrap(gatewayTransport({ baseUrl: env.composio.gatewayUrl }));
   registry.registerMany(appsTools({ transport, userId: env.composio.userId, toolkits: env.composio.toolkits }));
   if (env.composio.toolkits.some((t) => t.toLowerCase() === "gmail")) {
     const api = composioMail({ transport, userId: env.composio.userId });
@@ -258,6 +260,7 @@ const pub = publicApp({
           return w && (w.state === "watching" || w.state === "due") ? w : undefined;
         },
         onAny: (e) => {
+          void meter.count("trigger");
           audit.append({ kind: "inbound", detail: { appEvent: e.slug, fields: Object.keys(e.data).sort().join(",") } });
           if (!headsUps || !e.slug.toUpperCase().startsWith("GOOGLECALENDAR_")) return;
           void (async () => {

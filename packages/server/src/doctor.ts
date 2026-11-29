@@ -5,6 +5,9 @@
 import { GOOGLE_RULES, GOOGLE_TOOLKITS } from "@peril/tools-mcp";
 import { loadEnv } from "./env.js";
 import { firecrawlCredits } from "./firecrawl.js";
+import path from "node:path";
+import { PerilStore } from "./store.js";
+import { ComposioMeter } from "./usage.js";
 
 type Check = { name: string; run: () => Promise<{ ok: boolean; detail: string }> };
 
@@ -84,6 +87,13 @@ const checks: Check[] = [
       const active = new Set(itemsOf(res.body).filter((i) => i.status === "ACTIVE").map((i) => String((i.toolkit as { slug?: unknown } | undefined)?.slug ?? "")));
       const missing = toolkits.filter((t) => !active.has(t.toLowerCase()));
       return missing.length ? { ok: false, detail: `no active connection for ${missing.join(", ")} (user ${userId})` } : { ok: true, detail: `active: ${toolkits.join(", ")}` };
+    },
+  },
+  {
+    name: "composio usage",
+    run: async () => {
+      const u = new ComposioMeter({ store: new PerilStore(path.join(env.dataDir, "peril.db")), alert: async () => undefined }).snapshot();
+      return { ok: u.total < u.limit * 0.8, detail: `${u.month}: ${u.total} of ${u.limit} counted (${u.exec} tool calls, ${u.trigger} events). Composio's dashboard has the billed number` };
     },
   },
   {
