@@ -26,7 +26,8 @@ function stripMarkdown(text: string): string {
 
 export function cleanReply(raw: string): Cleaned {
   const openMatch = raw.match(OPEN_MARKER);
-  const body = stripMarkdown(raw.replace(OPEN_MARKER, "")).trim();
+  // Kiro sometimes ends a sentence with the NOTHING it was told to reply on its own.
+  const body = stripMarkdown(raw.replace(OPEN_MARKER, "")).trim().replace(/\s*\bNOTHING$/, "").trim();
   if (!body || body === NOTHING) return { bubbles: [], openLoop: openMatch?.[1], silent: true };
   const parts: string[] = [];
   for (const para of body.split(/\n\s*\n/)) {

@@ -240,8 +240,10 @@ export class ApprovalStore {
       target = named;
     } else {
       verdict = parseYesNo(text, { strict: true });
-      if (verdict === undefined || pending.length !== 1) return undefined;
-      const only = pending[0]!;
+      if (verdict === undefined) return undefined;
+      // A bare answer goes to the approval texted last; with none texted last, only a lone one qualifies.
+      const only = pending.find((a) => a.token === this.promptedToken()) ?? (pending.length === 1 ? pending[0] : undefined);
+      if (!only) return undefined;
       if (!this.bareAllowed(only, text)) return undefined;
       target = only;
     }

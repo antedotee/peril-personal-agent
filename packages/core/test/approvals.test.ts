@@ -75,6 +75,15 @@ describe("ApprovalStore", () => {
     expect(store.pending()).toHaveLength(1);
   });
 
+  it("settles a bare yes against the approval texted last, even with an older one still pending", () => {
+    const store = new ApprovalStore(tempState());
+    const older = store.create({ ...base, toolName: "apps_execute", argsHash: "old" });
+    const latest = store.create({ ...base, toolName: "mail_organize_apply", argsHash: "new" });
+    store.markPrompted(latest.token);
+    const m = store.matchReply("yes");
+    expect(m?.approval.token).toBe(latest.token);
+    expect(store.get(older.token)?.status).toBe("pending");
+  });
   it("settles a bare yes when the approval text was the last thing sent to the owner", () => {
     const store = new ApprovalStore(tempState());
     const a = store.create(base);
