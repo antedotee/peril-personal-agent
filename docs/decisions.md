@@ -13,6 +13,7 @@ Each row is a question the plan could not answer from documentation. A row moves
 | 7 | `agent-browser install --with-deps` works on the Sprite's Ubuntu, and the CLI shares one browser session across calls (`open`, `snapshot`, `get text`, `click`, `fill`) | open | Fallback: Cloudflare Browser Run, 10 minutes a day |
 | 9 | Kiro titles a Peril MCP tool call as the bare tool name (or `peril/<name>`), which `isPerilToolTitle` expects | verified in effect | `memory_write` ran from the chat session, so it was not rejected as a shell call. The exact title string is not logged yet | If not, Peril tools fail closed in chat; adjust the pattern in `packages/brain/src/permissions.ts` from a live `kiro-cli acp` log |
 | 8 | The Sprite pauses between webhooks, and a cron-job.org request wakes it | open | None needed if it holds; the design depends on it |
+| 10 | The Sprite URL proxies a WebSocket upgrade to `/screen/<token>/ws`, and agent-browser's stream runs on the Sprite's Chrome | open | Verified on macOS on 2026-11-29 with agent-browser 0.45.0: an emulated iPhone opened the link, tapped github.com/login's username field, typed into it and tapped buttons through the relay. If the Sprite proxy drops upgrades, fall back to frames over server-sent events and input over POST |
 
 ## Verified on the Sprite (2026-11-26)
 

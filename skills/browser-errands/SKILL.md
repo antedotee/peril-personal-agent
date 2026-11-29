@@ -17,7 +17,8 @@ You drive a real Chrome on the Sprite through Peril's `browser_*` tools. Logins 
 
 - To submit a form, book, pay or send anything on a site, call `browser_submit` with the ref and `what`: site, what happens, price including fees, date and time. It waits for Kartik's 👍. `browser_click` refuses buttons like these.
 - If the page asks for a one-time code, call `await_code`. Kartik texts the code to Peril, and you call `fill_code` with the input's ref. You never see the code.
-- If the page asks for a password Kartik hasn't saved, or shows a CAPTCHA, stop and tell him.
+- If the page asks for a password, card or UPI details, or shows a CAPTCHA, call `browser_handover` with what he needs to do, then reply NOTHING. He does that step on a live view of this browser and taps Done; a note tells you when. You never pay: at a payment step, always hand over.
+- While he has the screen your browser tools refuse. After the note, snapshot the page and check his step worked before going on.
 - If the price at checkout differs from what you told him, stop and say so before anything else.
 
 ## Report

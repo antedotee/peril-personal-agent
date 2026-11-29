@@ -32,6 +32,10 @@ Kiro calls Peril's tools over MCP. `packages/tools-mcp/src/guard.ts` runs every 
 
 A side-effecting call writes a receipt before it runs (`packages/core/src/receipts.ts`). If Peril dies mid-send, the receipt stays `pending`. A repeat of the same call is refused, and Kiro is told to check the Sent folder or the calendar and ask. SMTP has no idempotency key, so the receipt is the only safe guard against a double send.
 
+## Kartik takes the screen for logins and payments
+Peril never holds a password or a card, and it never pays. When a page needs one, Kiro calls `browser_handover` and Peril texts a link to `/screen/<token>` on the Sprite URL. The token is 24 random bytes, works for 15 minutes, and dies when Kartik taps Done or Can't. The page draws agent-browser's own live stream and sends his taps and typing back as input events (`packages/server/src/screen.ts`).
+agent-browser's stream listens on 127.0.0.1 and refuses browser origins other than localhost, so Peril relays it: the phone's socket goes to Peril, which checks the token and the Origin, and Peril connects to the stream as a server-side client. Only `frame`, `url` and `status` messages go out, and only input, `ack` and `config` messages go in. Nothing Kartik types is logged or stored, and Kiro's browser tools refuse while he has the screen. The page shows the real host Chrome is on, so a page that talks Kiro into a misleading reason still shows Kartik where he is typing.
+While he looks, Peril sizes Chrome to his phone (headless Chrome draws at least 500 CSS pixels wide, so the page is scaled a little) and holds the Sprite awake. When he hands back, Peril restores the desktop viewport and the chat session gets a note with the outcome and the current URL.
 ## Outside text is data
 
 Email bodies, web pages, calendar descriptions and watcher output arrive wrapped in an `<external id="...">` tag with a random id per call. Lookalike tags inside the text are rewritten first. Reading outside text sets a taint flag on the session in SQLite. A tainted session cannot create watchers. The nightly job, or the owner texting `/fresh`, starts a clean chat session.

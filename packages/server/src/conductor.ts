@@ -251,6 +251,10 @@ export class Conductor {
     return this.deps.line.react(messageId, TAPBACK.done);
   }
 
+  /** A runtime note for the chat session, such as Kartik handing the screen back. It runs a turn like his own message. */
+  noteForChat(text: string): void {
+    this.enqueue(text);
+  }
   private enqueue(text: string): void {
     this.buffer.push(text);
     if (this.bufferTimer) clearTimeout(this.bufferTimer);

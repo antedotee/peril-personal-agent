@@ -81,6 +81,7 @@ To turn on voice memos, install `ffmpeg` and whisper.cpp on the Sprite, and put 
 - Tap 👍 on an approval text to let it go ahead, or 👎 to stop it. A plain "yes" or "no" works too.
 - Text `/fresh` to start a new chat session. Memory carries over.
 - When a site asks you for a login code, text the code to Peril. Peril types it into the page, and Kiro never sees it.
+- When a site needs your password, a payment or a CAPTCHA, Peril texts you a link to its browser. Open it on your phone, tap a field, type in the box at the bottom, and tap Done. The link works for 15 minutes. Peril never pays for anything: at checkout it stops and hands you the screen.
 
 ## Develop
 
@@ -99,7 +100,7 @@ packages/core       open-instinct's core, ported to Bun: policy, approvals, memo
 packages/tools-mcp  the MCP server Kiro calls; every call passes the policy guard
 packages/brain      the ACP client that runs kiro-cli
 packages/channel    the iMessage line over Photon webhooks
-packages/server     routes, the conductor, wake-ups, watchers, app events, login codes, voice
+packages/server     routes, the conductor, wake-ups, watchers, app events, login codes, screen handover, voice
 skills/  steering/  what Kiro reads: Peril's voice and rules, and task playbooks
 deploy/sprite/      setup.sh, run.sh, peril.env.example
 ```

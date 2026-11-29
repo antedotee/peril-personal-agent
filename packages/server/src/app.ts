@@ -15,6 +15,8 @@ export interface PublicDeps {
   tickKey: string | undefined;
   onTick: () => Promise<unknown>;
   appEvents: ((request: Request) => Promise<Response>) | undefined;
+  /** More public routes, such as the screen handover page. */
+  extend?: (app: Hono) => void;
 }
 
 function sameSecret(given: string | undefined, expected: string | undefined): boolean {
@@ -43,6 +45,7 @@ export function publicApp(deps: PublicDeps): Hono {
     if (!deps.appEvents) return c.text("events not configured", 503);
     return deps.appEvents(c.req.raw);
   });
+  deps.extend?.(app);
   app.notFound((c) => c.text("not found", 404));
   return app;
 }

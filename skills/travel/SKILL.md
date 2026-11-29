@@ -46,10 +46,10 @@ take JetBlue. Want me to book it?
 2. On yes, fill passenger details from memory only if the owner has stored
    them there and told you to use them. Dates of birth, passport numbers and
    loyalty numbers that live in the Vault are entered by the owner during a
-   a live takeover (ask the owner to open the agent-browser stream); never ask the owner to text them to you.
-3. At the payment step, call a live takeover (ask the owner to open the agent-browser stream) with reason "Enter payment for
-   JetBlue BOS-SFO $412". If the takeover returns `success: false`, stop and
-   tell the owner. Do not retry.
+   `browser_handover`; never ask the owner to text them to you.
+3. At the payment step, call `browser_handover` with reason "Pay ₹6,412 for
+   IndiGo DEL-BLR". Kartik pays himself. If the note says he couldn't do it,
+   stop and tell him. Do not hand it over again.
 4. Read the confirmation page. Zoom on the record locator, dates and total.
    Save a screenshot to the workspace (`workspace/travel/<trip>/confirmation.png`).
 

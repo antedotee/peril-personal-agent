@@ -33,11 +33,11 @@ function out(r: { ok: boolean; out: string }, okText?: string) {
   return r.ok ? textResult(okText ?? (r.out || "done")) : { content: [{ type: "text" as const, text: `browser: ${r.out || "failed"}` }], isError: true };
 }
 
-export function browserTools(deps: { cli: BrowserCli }): RegisteredTool[] {
+export function browserTools(deps: { cli: BrowserCli; busy?: () => string | undefined }): RegisteredTool[] {
   const { cli } = deps;
   const meta = (describe: (a: unknown) => string) => ({ capabilities: ["computer.use" as const], group: "computer" as const, describe });
   const arg = (a: unknown, k: string) => String((a as Record<string, unknown>)[k] ?? "");
-  return [
+  const tools: RegisteredTool[] = [
     defineTool({
       name: "browser_open",
       label: "Open a page",
@@ -118,4 +118,17 @@ export function browserTools(deps: { cli: BrowserCli }): RegisteredTool[] {
       },
     }),
   ];
+  const { busy } = deps;
+  if (!busy) return tools;
+  // While Kartik has the screen, every call refuses before it reaches Chrome.
+  return tools.map((t) => ({
+    ...t,
+    spec: {
+      ...t.spec,
+      execute: async (args, ctx) => {
+        const why = busy();
+        return why ? { content: [{ type: "text" as const, text: why }], isError: true } : t.spec.execute(args, ctx);
+      },
+    },
+  }));
 }

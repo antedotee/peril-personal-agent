@@ -46,13 +46,14 @@ days. I'd go Amazon for Thursday unless the ten dollars matters. Which?
 
 1. Open the merchant on the desktop (skill `browser-errands`). Add the exact
    item and quantity. Verify the cart line by zooming on price and quantity.
-2. Proceed to checkout. If a login is needed, a live takeover (ask the owner to open the agent-browser stream) with reason
+2. Proceed to checkout. If a login is needed, call `browser_handover` with reason
    "Log in to Amazon for the Anker order".
 3. Fill shipping from memory only if the owner stored an address and said you
    may use it. Confirm the address on screen.
-4. Stop at the payment step every time. a live takeover (ask the owner to open the agent-browser stream) with reason "Enter
-   payment and place the Anker 737 order, $89.99". The owner places the order.
-   If the takeover returns `success: false`, do not retry; tell the owner.
+4. Stop at the payment step every time. You never pay. Call `browser_handover`
+   with reason "Pay ₹2,499 and place the Anker order" (the total to the door).
+   Kartik pays (card, UPI or OTP) and places the order himself on the live screen.
+   If the note says he couldn't do it, do not hand it over again; tell him.
 5. Read the confirmation page. Zoom on order number and total.
 
 ## Record

@@ -38,6 +38,7 @@ import { composioEventsHandler } from "./events.js";
 import { CodeBox, agentBrowserFill, codeTools } from "./codebox.js";
 import { whisperTranscriber } from "./voice.js";
 import { agentBrowserCli, browserTools } from "./browser.js";
+import { ScreenDesk, returnNote } from "./screen.js";
 import { HeadsUps } from "./agenda.js";
 import { WatchStore, afterSend, checkWatches, composioThreads, followUpTools, sendOf, type ThreadApi } from "./threads.js";
 
@@ -94,7 +95,21 @@ registry.registerMany(codeTools({ codes, fill: agentBrowserFill, ask: async (t) 
   approvals.clearPrompted();
 } }));
 registry.registerMany(watcherTools({ watchers }));
-registry.registerMany(browserTools({ cli: agentBrowserCli }));
+const screen = new ScreenDesk({
+  cli: agentBrowserCli,
+  publicUrl: env.publicUrl,
+  holds,
+  ask: async (t) => {
+    await line.text(t);
+    approvals.clearPrompted();
+  },
+  onReturn: (h, outcome, pageUrl) => {
+    audit.append({ kind: "inbound", conversationKey: "owner", principal: "owner", detail: { screen: outcome, reason: h.reason } });
+    conductor.noteForChat(returnNote(h, outcome, pageUrl, env.owner.name));
+  },
+});
+registry.registerMany(browserTools({ cli: agentBrowserCli, busy: () => screen.busy() }));
+registry.registerMany(screen.tools());
 registry.registerMany(perilTools({ line, scopes: store, roots: [env.workspace, inboxDir], startDeepTask: (o) => conductor.startDeepTask(o), tasks: () => conductor.tasks() }));
 const mailPlans = new MailPlanStore({ path: dbPath });
 const unsubPlans = new UnsubPlanStore({ path: dbPath });
@@ -218,6 +233,7 @@ const onEvent = async (event: InboundEvent) => {
 };
 const pub = publicApp({
   agentName: env.agentName,
+  extend: (app) => screen.routes(app),
   photonStatus: () => (line instanceof PhotonLine ? "ok" : photonError ? `failed: ${photonError}` : "not configured"),
   photonWebhook:
     line instanceof PhotonLine
@@ -278,7 +294,15 @@ if (line instanceof FakeLine) {
   });
 }
 
-Bun.serve({ port: env.port, hostname: "0.0.0.0", fetch: pub.fetch });
+Bun.serve({
+  port: env.port,
+  hostname: "0.0.0.0",
+  fetch: (req, server) => {
+    const upgraded = screen.upgrade(req, server);
+    return upgraded === "pass" ? pub.fetch(req) : upgraded;
+  },
+  websocket: screen.websocket,
+});
 Bun.serve({ port: mcpPort, hostname: "127.0.0.1", fetch: local.fetch });
 await conductor.onTick();
 process.stderr.write(`peril: listening on :${env.port}, MCP on 127.0.0.1:${mcpPort}, workspace ${path.resolve(env.workspace)}\n`);

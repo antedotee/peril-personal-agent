@@ -29,11 +29,11 @@ what you assumed.
 1. Open the booking site on the desktop (skill `browser-errands`). Resy and
    OpenTable both have mobile sites; Resy at resy.com, OpenTable at
    opentable.com. Search the restaurant, pick the date, party size and time.
-2. If the site asks to log in, call a live takeover (ask the owner to open the agent-browser stream) with reason "Log in to
+2. If the site asks to log in, call `browser_handover` with reason "Log in to
    Resy for the Nopa booking". Never type a password or a card number.
 3. If a deposit or card hold is required, stop before the payment step. Tell the
-   owner the amount and get a yes with `ask_owner`, then a live takeover (ask the owner to open the agent-browser stream) for
-   the card entry.
+   owner the amount and get a yes with `ask_owner`, then call `browser_handover`
+   so he enters the card himself.
 4. Put the reservation in a held state (the site's "reserve" button that can be
    cancelled without charge). Read the confirmation screen before you believe
    it. Zoom on the time and party size.
