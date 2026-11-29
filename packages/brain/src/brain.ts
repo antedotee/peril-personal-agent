@@ -39,6 +39,8 @@ export interface BrainConfig {
   sessions: SessionStore;
   isTainted: (key: string) => boolean;
   perilToolNames: ReadonlySet<string>;
+  /** A Google toolkit is connected through the gateway, so no session gets a shell. */
+  appsConnected?: boolean;
   /** Event sessions stop after this many tool calls. */
   eventToolCallCap?: number;
   /** Kiro fetched outside content with its own tools. */
@@ -236,6 +238,7 @@ export class Brain {
       tainted: live ? this.config.isTainted(live.key) : true,
       toolKind,
       fromPerilMcp: isPerilToolTitle(title, this.config.perilToolNames),
+      appsConnected: this.config.appsConnected ?? false,
     });
     const wanted = verdict === "allow" ? "allow_once" : "reject_once";
     const option = p.options?.find((o) => o.kind === wanted) ?? p.options?.find((o) => o.kind.startsWith(verdict === "allow" ? "allow" : "reject"));

@@ -14,11 +14,13 @@ export type Verdict = "allow" | "reject";
 
 const RISKY: ReadonlySet<ToolKind> = new Set(["edit", "delete", "move", "execute"]);
 
-export function permissionFor(opts: { session: SessionKind; tainted: boolean; toolKind: ToolKind; fromPerilMcp: boolean }): Verdict {
+export function permissionFor(opts: { session: SessionKind; tainted: boolean; toolKind: ToolKind; fromPerilMcp: boolean; appsConnected?: boolean }): Verdict {
   if (opts.fromPerilMcp) return "allow";
   // An event session reacts to text someone else wrote. It may think and call Peril's tools, nothing of Kiro's own.
   if (opts.session === "event") return opts.toolKind === "think" ? "allow" : "reject";
   if (!RISKY.has(opts.toolKind)) return "allow";
+  // The Sprites gateway answers any process on the Sprite, so a shell could reach Gmail without the guard.
+  if (opts.appsConnected && opts.toolKind === "execute") return "reject";
   return opts.session === "deep" && !opts.tainted ? "allow" : "reject";
 }
 

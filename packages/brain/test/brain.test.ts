@@ -125,6 +125,12 @@ describe("Peril tool detection", () => {
 });
 
 describe("permissionFor", () => {
+  it("gives no session a shell while a Google toolkit is connected, and still lets clean deep sessions edit files", () => {
+    expect(permissionFor({ session: "deep", tainted: false, toolKind: "execute", fromPerilMcp: false, appsConnected: true })).toBe("reject");
+    expect(permissionFor({ session: "deep", tainted: false, toolKind: "edit", fromPerilMcp: false, appsConnected: true })).toBe("allow");
+    expect(permissionFor({ session: "deep", tainted: false, toolKind: "execute", fromPerilMcp: false })).toBe("allow");
+  });
+
   it("always allows Peril's own MCP tools, which run their own policy guard", () => {
     expect(permissionFor({ session: "chat", tainted: true, toolKind: "execute", fromPerilMcp: true })).toBe("allow");
   });

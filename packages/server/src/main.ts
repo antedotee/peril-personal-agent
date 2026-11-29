@@ -110,6 +110,7 @@ const brain = new Brain({
   sessions: new FileSessionStore(state.path("sessions.json")),
   isTainted: (key) => store.isTainted(key),
   perilToolNames: new Set(registry.all().map((t) => t.spec.name)),
+  appsConnected: Boolean(env.composio),
 });
 
 const owner = { kind: "owner" as const, id: "owner", tier: "owner" as const, displayName: env.owner.name };

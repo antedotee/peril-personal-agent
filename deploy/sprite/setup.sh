@@ -55,6 +55,23 @@ if [ ! -f "$ENV_FILE" ]; then
   echo "Wrote $ENV_FILE. Fill in the non-secret values, then rerun this script."
 fi
 
+step "kiro permissions"
+# With Google connected, the gateway answers any process on the Sprite, so Kiro gets no shell.
+# Kiro itself refuses agent writes to ~/.kiro/settings, so a session cannot lift this rule.
+KIRO_PERMS="$HOME/.kiro/settings/permissions.yaml"
+if grep -qE '^PERIL_COMPOSIO_GATEWAY=.+' "$ENV_FILE"; then
+  if [ ! -f "$KIRO_PERMS" ] || grep -q '^# managed by peril' "$KIRO_PERMS"; then
+    mkdir -p "$(dirname "$KIRO_PERMS")"
+    printf '# managed by peril setup.sh\nrules:\n  - capability: shell\n    effect: deny\n' >"$KIRO_PERMS"
+    chmod 600 "$KIRO_PERMS"
+    echo "shell denied for Kiro"
+  else
+    echo "WARN: $KIRO_PERMS exists and is not Peril's; add a shell deny rule to it by hand"
+  fi
+elif [ -f "$KIRO_PERMS" ] && grep -q '^# managed by peril' "$KIRO_PERMS"; then
+  rm -f "$KIRO_PERMS"
+  echo "Google is not connected; Peril's shell deny removed"
+fi
 step "service"
 if sprite-env services list 2>/dev/null | grep -q '"peril"'; then
   sprite-env services restart peril >/dev/null 2>&1 || { sprite-env services stop peril || true; sprite-env services start peril; }
