@@ -95,7 +95,7 @@ registry.registerMany(codeTools({ codes, fill: agentBrowserFill, ask: async (t) 
 } }));
 registry.registerMany(watcherTools({ watchers }));
 registry.registerMany(browserTools({ cli: agentBrowserCli }));
-registry.registerMany(perilTools({ line, scopes: store, roots: [env.workspace, inboxDir], startDeepTask: (o) => conductor.startDeepTask(o) }));
+registry.registerMany(perilTools({ line, scopes: store, roots: [env.workspace, inboxDir], startDeepTask: (o) => conductor.startDeepTask(o), tasks: () => conductor.tasks() }));
 const mailPlans = new MailPlanStore({ path: dbPath });
 const unsubPlans = new UnsubPlanStore({ path: dbPath });
 const calendarStore = new CalendarStore({ path: dbPath });

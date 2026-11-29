@@ -67,6 +67,20 @@ const AUTH_NOTICE_EVERY_MS = 60 * 60 * 1000;
 
 export type Proactive = "requested" | "initiative";
 
+/** A background job handed to a deep session. Kept in peril.db so a restart can tell what it lost. */
+export interface TaskRecord {
+  key: string;
+  brief: string;
+  state: "running" | "done" | "failed" | "interrupted";
+  startedAt: string;
+  finishedAt?: string;
+  /** What the task texted Kartik, or why it stopped. */
+  result?: string;
+}
+
+const TASKS_KEY = "deep-tasks";
+const MAX_TASKS = 20;
+
 /** Peril's own tools whose first result line is written for Kartik, so it is texted after his thumbs-up. */
 const OWN_REPORT_TOOLS: ReadonlySet<string> = new Set(["mail_unsubscribe_apply"]);
 
@@ -86,6 +100,19 @@ export class Conductor {
 
   constructor(private readonly deps: ConductorDeps) {
     this.now = deps.now ?? (() => new Date());
+    // A task still marked running belongs to a process that is gone.
+    const stale = this.tasks().filter((t) => t.state === "running");
+    for (const t of stale) this.saveTask({ ...t, state: "interrupted", finishedAt: this.now().toISOString(), result: "Peril restarted before it finished" });
+  }
+
+  /** Background tasks, newest first. */
+  tasks(): TaskRecord[] {
+    return JSON.parse(this.deps.store.getValue(TASKS_KEY) ?? "[]") as TaskRecord[];
+  }
+
+  private saveTask(task: TaskRecord): void {
+    const rest = this.tasks().filter((t) => t.key !== task.key);
+    this.deps.store.setValue(TASKS_KEY, JSON.stringify([task, ...rest].slice(0, MAX_TASKS)));
   }
 
   isOwner(from: string): boolean {
@@ -362,6 +389,9 @@ export class Conductor {
   startDeepTask(opts: { brief: string; tainted: boolean }): string {
     const key = `task:${this.now().getTime().toString(36)}${++this.deepCounter}`;
     if (opts.tainted) this.deps.store.taint(key, "handed off from a session that read outside content");
+    const startedAt = this.now().toISOString();
+    const brief = opts.brief.replace(/\s+/g, " ").slice(0, 120);
+    this.saveTask({ key, brief, state: "running", startedAt });
     const work = this.turn({
       key,
       kind: "deep",
@@ -369,7 +399,20 @@ export class Conductor {
       ownerTurn: false,
       proactive: "requested",
     })
-      .catch((e: unknown) => this.logError("deep task", e))
+      .then((result) => {
+        const said = result.kind === "reply" ? cleanReply(result.text).bubbles.join(" ") : "";
+        const done: TaskRecord =
+          result.kind === "reply"
+            ? { key, brief, state: "done", startedAt, finishedAt: this.now().toISOString(), result: (said || "finished without a message").slice(0, 600) }
+            : { key, brief, state: "failed", startedAt, finishedAt: this.now().toISOString(), result: result.kind === "failed" ? result.message.slice(0, 300) : "Kiro needs signing in again" };
+        this.saveTask(done);
+        // The chat session never saw the deep session's words; this note is how it learns them.
+        this.note(OWNER_KEY, `Background task ${key} (${brief}) ${done.state} at ${localTime(this.now(), this.deps.owner.timezone)}. ${done.state === "done" ? `It texted ${this.deps.owner.name}: ${done.result}` : `Reason: ${done.result}`}`);
+      })
+      .catch((e: unknown) => {
+        this.saveTask({ key, brief, state: "failed", startedAt, finishedAt: this.now().toISOString(), result: e instanceof Error ? e.message : String(e) });
+        this.logError("deep task", e);
+      })
       .finally(() => {
         this.deps.brain.forget(key);
         this.background.delete(work);

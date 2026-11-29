@@ -14,6 +14,7 @@ export interface PerilToolDeps {
   /** Directories Peril may send files from. */
   roots: string[];
   startDeepTask: (opts: { brief: string; tainted: boolean }) => string;
+  tasks: () => Array<{ key: string; brief: string; state: string; startedAt: string; finishedAt?: string; result?: string }>;
 }
 
 export function perilTools(deps: PerilToolDeps): RegisteredTool[] {
@@ -47,5 +48,18 @@ export function perilTools(deps: PerilToolDeps): RegisteredTool[] {
     },
   });
 
-  return [sendFile, deepTask];
+  const taskStatus = defineTool({
+    name: "task_status",
+    label: "Background task status",
+    description: "List background tasks from start_deep_task, newest first: running, done (with what it texted the owner), failed, or interrupted by a restart. Use when the owner asks whether a task finished.",
+    parameters: Type.Object({}),
+    meta: { capabilities: ["converse"], group: "system", describe: () => "check background tasks" },
+    execute: async () => {
+      const list = deps.tasks().slice(0, 8);
+      if (list.length === 0) return textResult("No background tasks.");
+      return textResult(list.map((t) => `${t.key} | ${t.state} | started ${t.startedAt.slice(0, 16)}${t.finishedAt ? ` | finished ${t.finishedAt.slice(0, 16)}` : ""} | ${t.brief}${t.result ? ` | ${t.result}` : ""}`).join("\n"));
+    },
+  });
+
+  return [sendFile, deepTask, taskStatus];
 }

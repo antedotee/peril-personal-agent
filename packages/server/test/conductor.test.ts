@@ -311,6 +311,27 @@ describe("Conductor, bare replies", () => {
   });
 });
 
+describe("Conductor, background tasks", () => {
+  it("tells the chat session what a finished task texted, and lists it as done", async () => {
+    const brain = new ScriptBrain((t) => reply(t.includes("research flights") ? "Cheapest BLR to DEL on Fri is IndiGo at 7am, Rs 4,200." : "ok"));
+    const { conductor } = setup({ brain });
+    const key = conductor.startDeepTask({ brief: "research flights to Delhi for Friday", tainted: false });
+    expect(conductor.tasks()[0]).toMatchObject({ key, state: "running" });
+    await conductor.settle();
+    expect(conductor.tasks()[0]).toMatchObject({ key, state: "done", result: "Cheapest BLR to DEL on Fri is IndiGo at 7am, Rs 4,200." });
+    await conductor.onInbound(text("did the flight search finish?"));
+    await conductor.settle();
+    expect(brain.runs.at(-1)?.text).toContain(`Background task ${key}`);
+    expect(brain.runs.at(-1)?.text).toContain("IndiGo at 7am");
+  });
+
+  it("marks a task left running by a restart as interrupted", async () => {
+    const { conductor, store } = setup({ brain: new ScriptBrain(() => new Promise<TurnResult>(() => undefined)) });
+    conductor.startDeepTask({ brief: "long job", tainted: false });
+    const restarted = new Conductor({ ...(conductor as unknown as { deps: ConstructorParameters<typeof Conductor>[0] }).deps, store });
+    expect(restarted.tasks()[0]?.state).toBe("interrupted");
+  });
+});
 describe("Conductor, wakes", () => {
   it("makes no Kiro call and takes no human hold when nothing is due", async () => {
     const { conductor, brain, holds } = setup();
