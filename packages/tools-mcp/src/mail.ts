@@ -70,14 +70,28 @@ export function composioMail(opts: { transport: ComposioTransport; userId: strin
       return { id: String(data.id ?? ""), name: String(data.name ?? name) };
     },
     async headers(messageId) {
-      const data = await run("GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", { message_id: messageId, format: "metadata" });
-      const list = (data.payload as { headers?: unknown } | undefined)?.headers;
-      return Array.isArray(list) ? (list as Array<Record<string, unknown>>).map((h) => ({ name: String(h.name ?? ""), value: String(h.value ?? "") })) : [];
+      // Composio redacts List-Unsubscribe in the metadata and full formats; the raw message keeps it.
+      const data = await run("GMAIL_FETCH_MESSAGE_BY_MESSAGE_ID", { message_id: messageId, format: "raw" });
+      return typeof data.raw === "string" ? parseRawHeaders(Buffer.from(data.raw, "base64url").toString("utf8")) : [];
     },
     async send(to, subject, body) {
       await run("GMAIL_SEND_EMAIL", { recipient_email: to, subject, body });
     },
   };
+}
+
+/** The header block of an RFC 822 message, top to bottom, with folded lines joined. */
+export function parseRawHeaders(raw: string): Array<{ name: string; value: string }> {
+  const block = raw.split(/\r?\n\r?\n/, 1)[0] ?? "";
+  const out: Array<{ name: string; value: string }> = [];
+  for (const line of block.split(/\r?\n/)) {
+    if (/^[ \t]/.test(line) && out.length) out[out.length - 1]!.value += ` ${line.trim()}`;
+    else {
+      const at = line.indexOf(":");
+      if (at > 0) out.push({ name: line.slice(0, at).trim(), value: line.slice(at + 1).trim() });
+    }
+  }
+  return out;
 }
 
 /** "Swiggy <noreply@swiggy.in>" becomes "Swiggy"; a bare address becomes its domain. */

@@ -60,6 +60,9 @@ const AUTH_NOTICE_EVERY_MS = 60 * 60 * 1000;
 
 export type Proactive = "requested" | "initiative";
 
+/** Peril's own tools whose first result line is written for Kartik, so it is texted after his thumbs-up. */
+const OWN_REPORT_TOOLS: ReadonlySet<string> = new Set(["mail_unsubscribe_apply"]);
+
 const POINTS_AT_APPROVAL = /👍|thumbs.?up|approv|waiting (for|on) (you|your)/i;
 
 export class Conductor {
@@ -177,7 +180,9 @@ export class Conductor {
       const result = await during(this.deps.holds, `approved-${approval.token}`, () => this.deps.runApproved!(call));
       const detail = result.content.map((c) => (c.type === "text" ? c.text : "")).join(" ").slice(0, 300);
       this.note(call.scope, `Owner approved and Peril ran: ${approval.summary}. Result: ${detail}`);
-      await this.text(result.isError ? `couldn't do it: ${detail.slice(0, 160)}` : `done ✅ ${approval.summary.slice(0, 120)}`);
+      const firstLine = detail.split("\n")[0] ?? "";
+      const done = OWN_REPORT_TOOLS.has(call.name) && firstLine ? firstLine : approval.summary;
+      await this.text(result.isError ? `couldn't do it: ${detail.slice(0, 160)}` : `done ✅ ${done.slice(0, 300)}`);
       return;
     }
     const key = approval.conversationKey;

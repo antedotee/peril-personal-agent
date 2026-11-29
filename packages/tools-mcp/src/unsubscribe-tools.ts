@@ -126,7 +126,7 @@ export function unsubscribeTools(opts: {
       }
       unsubs.markApplied(found.id);
       const done = { ...found, senders };
-      return textResult([...outcomeLines(done), ...(archiveLine ? [archiveLine] : [])].join("\n"));
+      return textResult([ownerLine(senders, archivePlan?.messageIds.length ?? 0), ...outcomeLines(done), ...(archiveLine ? [archiveLine] : [])].join("\n"));
     },
   });
 
@@ -155,6 +155,17 @@ async function leave(s: UnsubSender, api: MailApi, opts: { fetchImpl?: typeof fe
       return _exhaustive;
     }
   }
+}
+
+/** The first line is what Kartik reads after his thumbs-up. */
+function ownerLine(senders: readonly UnsubSender[], archived: number): string {
+  const names = (o: UnsubSender["outcome"]) => senders.filter((s) => s.outcome === o).map((s) => s.name);
+  const parts = [`unsubscribed from ${names("done").join(", ") || "none"}`];
+  if (names("needs_browser").length) parts.push(`${names("needs_browser").join(", ")} need a click on their site, I can do that in the browser`);
+  if (names("no_link").length) parts.push(`${names("no_link").join(", ")} give no unsubscribe link, a filter can keep them out of the inbox`);
+  if (names("failed").length) parts.push(`${names("failed").join(", ")} failed`);
+  if (archived) parts.push(`archived ${archived} emails`);
+  return parts.join(". ");
 }
 
 function outcomeLines(plan: UnsubPlan): string[] {

@@ -5,7 +5,7 @@ import path from "node:path";
 import { ApprovalStore, AuditLog, PolicyEngine, ReceiptStore, StateDir, ToolRegistry, perilPolicy, type Approval, type Principal } from "@peril/core";
 import { makeClassifier } from "../src/classify.js";
 import { Guard, type Scope, type ScopeState } from "../src/guard.js";
-import { mailTools, planSummary, type MailApi, type MessageRow } from "../src/mail.js";
+import { mailTools, parseRawHeaders, planSummary, type MailApi, type MessageRow } from "../src/mail.js";
 import { MailPlanStore } from "../src/mail-plans.js";
 
 const owner: Principal = { kind: "owner", id: "owner", tier: "owner", displayName: "Kartik" };
@@ -201,5 +201,14 @@ describe("planSummary", () => {
     const row = (sender: string): MessageRow => ({ id: sender, threadId: "t", sender, to: "", subject: "", at: "", labels: [] });
     const rows = [...Array(3)].map(() => row("Myntra <a@myntra.com>")).concat([row("noreply@zomato.com"), ...[...Array(5)].map(() => row('"Swiggy" <b@swiggy.in>'))]);
     expect(planSummary({ kind: "archive" }, rows)).toBe("archive 9 emails, mostly Swiggy 5, Myntra 3, zomato.com 1");
+  });
+});
+
+describe("parseRawHeaders", () => {
+  it("reads folded headers and stops at the body", () => {
+    const raw = "From: Insta <a@mail.instagram.com>\r\nList-Unsubscribe: <https://x.com/u?a=1>,\r\n <mailto:u@x.com>\r\nList-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n\r\nList-Unsubscribe: <https://body.example>";
+    const h = parseRawHeaders(raw);
+    expect(h.find((x) => x.name === "List-Unsubscribe")?.value).toBe("<https://x.com/u?a=1>, <mailto:u@x.com>");
+    expect(h.filter((x) => x.name === "List-Unsubscribe")).toHaveLength(1);
   });
 });

@@ -66,7 +66,7 @@ export function makeClassifier(opts: { toolkits: readonly string[]; mailPlans?: 
       const plan = opts.unsubPlans?.get(field(args, "planId"));
       const emails = plan?.senders.some((s) => s.method.kind === "mailto") ?? true;
       const capabilities: Capability[] = ["email.read", "plans.commit", ...(emails ? (["email.send"] as const) : [])];
-      return { ...PLAIN, capabilities, taints: true, source: "unsubscribe links", ...(plan ? { approvalText: plan.summary } : {}), ...(refuseIn ? { refuseIn } : {}) };
+      return { ...PLAIN, capabilities, ...(plan ? { approvalText: plan.summary } : {}), ...(refuseIn ? { refuseIn } : {}) };
     }
     const base = name === "apps_execute" ? classifyAppCall(args, opts.toolkits) : { ...(ROWS[name] ?? PLAIN), capabilities: [...tool.spec.meta.capabilities] as Capability[] };
     const approvalText = confirmText(name, args);

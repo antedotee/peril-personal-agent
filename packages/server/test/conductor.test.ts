@@ -295,6 +295,14 @@ describe("Conductor, bare replies", () => {
     expect(approvals.get(a.token)?.status).toBe("approved");
     expect(ran).toHaveLength(1);
   });
+  it("texts the unsubscribe report's first line after the thumbs-up, not the plan text", async () => {
+    const { conductor, approvals, line } = setup({ runApproved: async () => ({ content: [{ type: "text", text: "unsubscribed from Quora. Instagram gives no unsubscribe link\nQuora <q@quora.com>: done" }] }) });
+    const a = approvals.create({ conversationKey: "owner", requestedBy: "owner", summary: "unsubscribe from Quora (one-click), Instagram (one-click)", capability: "plans.commit", toolName: "mail_unsubscribe_apply", argsHash: "h" });
+    await conductor.requestApproval(a, { name: "mail_unsubscribe_apply", args: { planId: "u_1" }, scope: "owner" });
+    await conductor.onInbound(text("yes"));
+    await conductor.settle();
+    expect(line.texts().at(-1)).toBe("done ✅ unsubscribed from Quora. Instagram gives no unsubscribe link");
+  });
   it("only the session that raised an approval sees it in its prompt", async () => {
     const { conductor, approvals, brain } = setup();
     approvals.create({ conversationKey: "event:5", requestedBy: "owner", summary: "remember: injected text", capability: "plans.commit", toolName: "memory_write", argsHash: "h" });
