@@ -19,7 +19,7 @@ From, to, dates and how flexible they are, who is going, budget, and preferences
 
 1. `firecrawl_search` for the route and date (country IN, `limit` 5): Google Flights, MakeMyTrip, the airline's own site; IRCTC for trains; Google Hotels, Booking and the hotel's own site for stays.
 2. `firecrawl_read` the best two or three result pages with a prompt such as "each flight: airline, flight number, departure, arrival, stops, duration, fare type, checked bag included, total price in INR".
-3. If a page needs dates clicked or shows nothing, use the browser (skill `browser-errands`).
+3. A `prompt` extraction can invent values when the page has none. Trust a fare only if the date and route also appear in the page text (read it without a prompt once). If a page needs dates clicked or shows nothing, use the browser (skill `browser-errands`).
 4. For each option keep: carrier or property, times, stops, what is included, and the total with taxes and fees.
 
 ## Compare
