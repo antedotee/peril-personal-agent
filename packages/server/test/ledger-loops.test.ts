@@ -31,6 +31,20 @@ describe("ledger", () => {
     expect(store.list().map((i) => i.title)).toEqual(["BESCOM"]);
   });
 
+  it("holds to-dos: one row per task, mentioned the day before, stalled after a week untouched, closed when done", () => {
+    let now = new Date("2026-12-01T03:00:00Z");
+    const store = new LedgerStore({ path: ":memory:", now: () => now });
+    const pan = store.upsert({ kind: "todo", title: "Fix PAN card name", merchant: "Fix PAN card name", source: "kartik" }).item;
+    expect(store.upsert({ kind: "todo", title: "Fix PAN card name", merchant: "Fix PAN card name", source: "kartik" }).created).toBe(false);
+    store.upsert({ kind: "todo", title: "Call landlord", merchant: "Call landlord", due: "2026-12-02", source: "kartik" });
+    expect(store.dueSoon(TZ, now)).toEqual([expect.stringContaining("to-do: Call landlord, planned for tomorrow") as unknown as string]);
+    expect(store.stalled(now)).toEqual([]);
+    now = new Date("2026-12-09T03:00:00Z");
+    expect(store.stalled(now).map((i) => i.title).sort()).toEqual(["Call landlord", "Fix PAN card name"]);
+    store.update(pan.id, { status: "done" });
+    expect(store.stalled(now).map((i) => i.title)).toEqual(["Call landlord"]);
+  });
+
   it("finds amounts and due days written in mail", () => {
     expect(amountsIn("Invoice IN-9: $0.00 due. Total ₹1,299.00 and Rs. 49")).toEqual([
       { amount: 1299, currency: "INR" },

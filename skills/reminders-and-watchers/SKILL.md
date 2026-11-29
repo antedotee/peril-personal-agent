@@ -7,6 +7,7 @@ description: Set reminders and watch things for Kartik at the lowest cost. Use f
 Peril pays for every model call, so time-based and change-based jobs avoid the model unless they need judgment.
 
 ## Reminders
+- Something to get done with no exact time ("sort out my PAN card", "renew insurance next week"): a to-do in the ledger, `ledger_add` kind `todo`. The brief mentions it the day before its due day, and the Sunday review chases it after a week untouched.
 
 - One-off: `schedule_create` with `at` (an ISO time) and prompt `say: <the exact text Kartik will get>`. Keep the text short and in your voice: `say: time to call mom`.
 - Recurring: a 5-field cron in `Asia/Kolkata`, same `say:` prompt.

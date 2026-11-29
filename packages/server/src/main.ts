@@ -225,6 +225,8 @@ conductor = new Conductor({
     const items = ledger.list();
     if (items.length) parts.push(`ledger (${items.length} open): ${items.slice(0, 30).map((i) => `${i.id} ${i.kind} ${i.title}${i.amount !== undefined ? ` ${i.currency ?? "INR"} ${i.amount}` : ""}${i.due ? ` due ${i.due}` : ""}${i.every ? ` every ${i.every}` : ""}`).join("; ")}`);
     else parts.push("the ledger is empty: run money_scan first");
+    const stalled = ledger.stalled(now);
+    if (stalled.length) parts.push(`to-dos untouched for a week or more: ${stalled.map((i) => `${i.id} ${i.title} (since ${i.updatedAt.slice(0, 10)})`).join("; ")}`);
     if (mailApi && env.owner.email) {
       const waiting = await waitingOnKartik(mailApi, env.owner.email, now, 14).catch(() => []);
       if (waiting.length) parts.push(`threads with no reply from Kartik in 14 days: ${waiting.map(waitingLine).join("; ")}`);

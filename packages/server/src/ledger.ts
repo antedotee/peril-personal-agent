@@ -1,5 +1,5 @@
 /**
- * Kartik's ledger: subscriptions, bills, renewals, deadlines, bookings and dates worth
+ * Kartik's ledger: subscriptions, bills, renewals, deadlines, bookings, to-dos and dates worth
  * remembering, each with an amount and a due day when known. Kiro fills it from mail
  * (`money_scan` finds the candidates in code) and from what Kartik says. Reminders come
  * from plain code in the morning brief, so a due date costs no extra model call.
@@ -10,7 +10,7 @@ import { Type } from "typebox";
 import { defineTool, textResult, wrapUntrusted, type RegisteredTool } from "@peril/core";
 import type { MailApi, MessageRow } from "@peril/tools-mcp";
 
-export const LEDGER_KINDS = ["subscription", "bill", "renewal", "deadline", "booking", "order", "occasion"] as const;
+export const LEDGER_KINDS = ["subscription", "bill", "renewal", "deadline", "booking", "order", "occasion", "todo"] as const;
 export type LedgerKind = (typeof LEDGER_KINDS)[number];
 export const EVERY = ["week", "month", "quarter", "year"] as const;
 export type Every = (typeof EVERY)[number];
@@ -33,7 +33,9 @@ export interface LedgerItem {
 }
 
 /** Days before the due day that the brief starts mentioning an item. */
-const LEAD_DAYS: Readonly<Record<LedgerKind, number>> = { subscription: 3, renewal: 5, bill: 3, deadline: 3, booking: 1, order: 1, occasion: 7 };
+const LEAD_DAYS: Readonly<Record<LedgerKind, number>> = { subscription: 3, renewal: 5, bill: 3, deadline: 3, booking: 1, order: 1, occasion: 7, todo: 1 };
+/** An open to-do untouched this long is "stalled" for the weekly review. */
+export const STALLED_DAYS = 7;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 function dayIn(tz: string, d: Date): string {
@@ -139,6 +141,13 @@ export class LedgerStore {
     return this.get(id);
   }
 
+  /** Open to-dos nobody has touched in STALLED_DAYS, oldest first, for the weekly review. */
+  stalled(now: Date = this.now()): LedgerItem[] {
+    return this.list({ kind: "todo" })
+      .filter((i) => now.getTime() - Date.parse(i.updatedAt) >= STALLED_DAYS * DAY_MS)
+      .sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
+  }
+
   /**
    * What the morning brief should mention today: open items due within their lead time,
    * once per due day. A recurring item whose day has passed rolls to its next day first.
@@ -159,6 +168,10 @@ export class LedgerStore {
       if (reminded === due) continue;
       this.db.query("UPDATE ledger SET reminded = ? WHERE id = ?").run(due, item.id);
       const when = left === 0 ? "today" : left === 1 ? "tomorrow" : `${shortDay(due)} (${left} days)`;
+      if (item.kind === "todo") {
+        lines.push(`${item.id} to-do: ${item.title}, ${when === "today" ? "planned for today" : `planned for ${when}`}${item.note ? ` (${item.note})` : ""}`);
+        continue;
+      }
       const amount = money(item.amount, item.currency);
       lines.push(`${item.id} ${item.kind}: ${item.title}${amount ? ` ${amount}` : ""}, ${item.kind === "subscription" || item.kind === "renewal" ? "renews" : item.kind === "occasion" ? "on" : "due"} ${when}${item.note ? ` (${item.note})` : ""}`);
     }
@@ -285,10 +298,10 @@ export function ledgerTools(opts: { store: LedgerStore; mail?: Pick<MailApi, "pa
     name: "ledger_add",
     label: "Add to the ledger",
     description:
-      "Record a subscription, bill, renewal, deadline, booking, order or occasion (birthday, anniversary) for Kartik, with amount and due day when known. The same kind and merchant updates the existing row, so call it again to correct one. The morning brief mentions each item a few days before it is due, with no extra work from you.",
+      "Record a subscription, bill, renewal, deadline, booking, order, occasion (birthday, anniversary) or to-do for Kartik, with amount and due day when known. A to-do is something he means to get done without an exact time (\"sort out my PAN card\", \"call the landlord this week\"); use kind todo, with due only if he gave a day. The same kind and merchant updates the existing row, so call it again to correct one. The morning brief mentions each item a few days before it is due, with no extra work from you.",
     parameters: Type.Object({
       kind: Type.Union(LEDGER_KINDS.map((k) => Type.Literal(k))),
-      title: Type.String({ description: "Short, e.g. 'Netflix Premium', 'BESCOM electricity', 'Passport renewal', 'Mom's birthday'" }),
+      title: Type.String({ description: "Short, e.g. 'Netflix Premium', 'BESCOM electricity', 'Passport renewal', 'Mom's birthday', 'Fix PAN card name'" }),
       merchant: Type.Optional(Type.String({ description: "Who charges or sent it, e.g. Netflix, BESCOM, IndiGo; for an occasion, the person" })),
       amount: Type.Optional(Type.Number()),
       currency: Type.Optional(Type.String({ description: "ISO code, default INR" })),
@@ -308,7 +321,7 @@ export function ledgerTools(opts: { store: LedgerStore; mail?: Pick<MailApi, "pa
   const list = defineTool({
     name: "ledger_list",
     label: "Read the ledger",
-    description: "List Kartik's subscriptions, bills, renewals, deadlines, bookings, orders and occasions, soonest first. Use for 'what am I paying for', 'what's due', and before adding, to avoid duplicates.",
+    description: "List Kartik's subscriptions, bills, renewals, deadlines, bookings, orders, occasions and to-dos, soonest first. Use for 'what am I paying for', 'what's due', and before adding, to avoid duplicates.",
     parameters: Type.Object({
       kind: Type.Optional(Type.Union(LEDGER_KINDS.map((k) => Type.Literal(k)))),
       status: Type.Optional(Type.Union([Type.Literal("open"), Type.Literal("done"), Type.Literal("dismissed"), Type.Literal("any")])),
@@ -325,7 +338,7 @@ export function ledgerTools(opts: { store: LedgerStore; mail?: Pick<MailApi, "pa
   const update = defineTool({
     name: "ledger_update",
     label: "Update a ledger item",
-    description: "Mark a ledger item done (paid, renewed, cancelled), dismissed (not Kartik's, or not worth tracking), or change its due day, amount or note. Done on a recurring item moves it to the next due day.",
+    description: "Mark a ledger item done (paid, renewed, cancelled, to-do finished), dismissed (not Kartik's, or not worth tracking), or change its due day, amount or note. Done on a recurring item moves it to the next due day.",
     parameters: Type.Object({
       id: Type.String(),
       status: Type.Optional(Type.Union([Type.Literal("open"), Type.Literal("done"), Type.Literal("dismissed")])),
