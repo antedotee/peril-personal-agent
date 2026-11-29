@@ -195,7 +195,7 @@ describe("Guard", () => {
       { slug: "GMAIL_MOVE_TO_TRASH", arguments: { message_id: "a1" } },
       { slug: "gmail_batch_delete_messages", arguments: { messageIds: ["a1"] } },
       { slug: "GMAIL_ADD_LABEL_TO_EMAIL", arguments: { message_id: "a1", add_label_ids: ["trash"] } },
-      { slug: "GMAIL_BATCH_MODIFY_MESSAGES", arguments: { messageIds: ["a1"], addLabelIds: ["SPAM"] } },
+      { slug: "GMAIL_MODIFY_THREAD_LABELS", arguments: { thread_id: "t1", add_label_ids: ["SPAM"] } },
       { slug: "GMAIL_CREATE_FILTER", arguments: { criteria: { from: "bank.com" }, action: { addLabelIds: ["TRASH"] } } },
     ]) {
       const first = await r.guard.call({ name: "apps_execute", args, scope: "owner" });
@@ -208,15 +208,14 @@ describe("Guard", () => {
     expect(refused.filter((e) => e.detail.outcome === "refuse")).toHaveLength(5);
   });
 
-  it("archives one email without asking, and names the change when a bulk change asks", async () => {
+  it("archives one email without asking, and sends bulk changes to the plan tools", async () => {
     const r = rig();
     const one = await r.guard.call({ name: "apps_execute", args: { slug: "GMAIL_ADD_LABEL_TO_EMAIL", arguments: { message_id: "a1", remove_label_ids: ["INBOX"] } }, scope: "owner" });
     expect(one.isError).toBeUndefined();
     expect(r.asked).toHaveLength(0);
-    await r.guard.call({ name: "apps_execute", args: { slug: "GMAIL_BATCH_MODIFY_MESSAGES", arguments: { messageIds: ["a1", "a2", "a3"], removeLabelIds: ["INBOX", "UNREAD"] } }, scope: "owner" });
-    expect(r.asked[0]?.summary).toContain("archive");
-    expect(r.asked[0]?.summary).toContain("mark read");
-    expect(r.asked[0]?.summary).toContain("3 messages");
+    const bulk = await r.guard.call({ name: "apps_execute", args: { slug: "GMAIL_BATCH_MODIFY_MESSAGES", arguments: { messageIds: ["a1", "a2"], removeLabelIds: ["INBOX"] } }, scope: "owner" });
+    expect(textOf(bulk)).toContain("mail_organize_plan");
+    expect(r.calls).toHaveLength(1);
   });
 
   it("reads the calendar without asking and treats event text as outside content", async () => {

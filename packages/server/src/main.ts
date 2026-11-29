@@ -25,7 +25,7 @@ import {
 } from "@peril/core";
 import { Brain, FileSessionStore, spawnKiro } from "@peril/brain";
 import { FakeLine, PhotonLine, type InboundEvent } from "@peril/channel";
-import { Guard, appsTools, gatewayTransport, makeClassifier } from "@peril/tools-mcp";
+import { Guard, MailPlanStore, appsTools, composioMail, gatewayTransport, mailTools, makeClassifier } from "@peril/tools-mcp";
 import { localApp, publicApp } from "./app.js";
 import { WakePlanner, cronJobGateway } from "./clock.js";
 import { Conductor } from "./conductor.js";
@@ -94,8 +94,11 @@ registry.registerMany(codeTools({ codes, fill: agentBrowserFill, ask: async (t) 
 registry.registerMany(watcherTools({ watchers }));
 registry.registerMany(browserTools({ cli: agentBrowserCli }));
 registry.registerMany(perilTools({ line, scopes: store, roots: [env.workspace, inboxDir], startDeepTask: (o) => conductor.startDeepTask(o) }));
+const mailPlans = new MailPlanStore({ path: dbPath });
 if (env.composio) {
-  registry.registerMany(appsTools({ transport: gatewayTransport({ baseUrl: env.composio.gatewayUrl }), userId: env.composio.userId, toolkits: env.composio.toolkits }));
+  const transport = gatewayTransport({ baseUrl: env.composio.gatewayUrl });
+  registry.registerMany(appsTools({ transport, userId: env.composio.userId, toolkits: env.composio.toolkits }));
+  if (env.composio.toolkits.some((t) => t.toLowerCase() === "gmail")) registry.registerMany(mailTools({ api: composioMail({ transport, userId: env.composio.userId }), plans: mailPlans }));
 }
 
 const mcpPort = env.port + 1;
@@ -114,7 +117,7 @@ const brain = new Brain({
 });
 
 const owner = { kind: "owner" as const, id: "owner", tier: "owner" as const, displayName: env.owner.name };
-const classify = makeClassifier({ toolkits: env.composio?.toolkits ?? [] });
+const classify = makeClassifier({ toolkits: env.composio?.toolkits ?? [], mailPlans });
 const guard = new Guard({ registry, policy, approvals, audit, receipts, state, scopes: store, owner, classify, requestApproval: (a, call) => conductor.requestApproval(a, call) });
 
 const tickUrl = env.publicUrl && env.tickKey ? `${env.publicUrl}/tick?key=${encodeURIComponent(env.tickKey)}` : undefined;

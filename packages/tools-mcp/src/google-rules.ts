@@ -86,7 +86,7 @@ export const GOOGLE_RULES: ReadonlyMap<string, Row> = new Map<string, Row>([
   ...rows(SEND, "GMAIL_SEND_EMAIL GMAIL_REPLY_TO_THREAD GMAIL_FORWARD_MESSAGE GMAIL_UPDATE_VACATION_SETTINGS"),
   ...rows(OWN_MAIL, "GMAIL_CREATE_EMAIL_DRAFT GMAIL_UPDATE_DRAFT GMAIL_CREATE_LABEL GMAIL_PATCH_LABEL GMAIL_UPDATE_LABEL GMAIL_UNTRASH_MESSAGE GMAIL_UNTRASH_THREAD"),
   ...rows(relabel(OWN_MAIL), "GMAIL_ADD_LABEL_TO_EMAIL GMAIL_MODIFY_THREAD_LABELS"),
-  ...rows(relabel(COMMIT_MAIL), "GMAIL_BATCH_MODIFY_MESSAGES"),
+  ...rows(deny("Use mail_organize_plan and mail_organize_apply for changes to many messages, so Kartik sees the count and can undo it."), "GMAIL_BATCH_MODIFY_MESSAGES"),
   ...rows(COMMIT_MAIL, "GMAIL_UPDATE_CONTACT GMAIL_UPDATE_LANGUAGE_SETTINGS"),
   ["GMAIL_CREATE_FILTER", createFilter],
   ...rows(

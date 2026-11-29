@@ -52,6 +52,8 @@ export interface CallTraits {
   refuse?: string;
   /** In a tainted session the call asks the owner first (a lasting write the outside text may have shaped). */
   askWhenTainted?: boolean;
+  /** Asks the owner unless the current turn was started by the owner's own message. */
+  askUnlessOwnerTurn?: boolean;
   /** Canonical arguments, used for approvals, receipts and execution. */
   args?: unknown;
   /** Session kinds that may never call this tool. Event sessions do not drive the browser. */
@@ -132,7 +134,8 @@ export class Guard implements McpBackend {
     if (traits.askWhenTainted && tainted && describe.length > MAX_CONFIRM_CHARS) {
       return refuse("That is too long to confirm by text. Ask the owner to send it in their own message.");
     }
-    const capabilities: Capability[] = traits.askWhenTainted && tainted ? [...traits.capabilities, "plans.commit"] : traits.capabilities;
+    const asks = (traits.askWhenTainted && tainted) || (traits.askUnlessOwnerTurn && !scope.ownerTurn);
+    const capabilities: Capability[] = asks && !traits.capabilities.includes("plans.commit") ? [...traits.capabilities, "plans.commit"] : traits.capabilities;
     const meta = { ...tool.spec.meta, capabilities };
     const decision = policy.evaluate(owner, meta, args);
     audit.append({ kind: "policy", conversationKey: scope.key, principal: owner.id, detail: { tool: opts.name, outcome: decision.outcome, reason: decision.reason } });

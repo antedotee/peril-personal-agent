@@ -1,5 +1,7 @@
 import type { Capability } from "@peril/core";
 import { classifyAppCall } from "./apps.js";
+import { FREE_PLAN_SIZE } from "./mail.js";
+import type { MailPlanStore } from "./mail-plans.js";
 import type { CallTraits, Classifier } from "./guard.js";
 
 type Row = Omit<CallTraits, "capabilities">;
@@ -7,7 +9,7 @@ type Row = Omit<CallTraits, "capabilities">;
 const PLAIN: Row = { sideEffect: false, taints: false, blockedWhenTainted: false };
 
 /** The only tools an event session (an email, a calendar change, a watcher hit) may call. */
-const EVENT_TOOLS: ReadonlySet<string> = new Set(["memory_read", "memory_search", "apps_search", "apps_execute", "schedule_list", "watcher_list", "audit_read"]);
+const EVENT_TOOLS: ReadonlySet<string> = new Set(["memory_read", "memory_search", "apps_search", "apps_execute", "mail_search", "schedule_list", "watcher_list", "audit_read"]);
 
 /** Tools whose behaviour differs from PLAIN. Capabilities come from each tool's own meta. */
 const ROWS: Readonly<Record<string, Row>> = {
@@ -16,6 +18,8 @@ const ROWS: Readonly<Record<string, Row>> = {
   browser_open: { ...PLAIN, taints: true, source: "web page" },
   browser_snapshot: { ...PLAIN, taints: true, source: "web page" },
   browser_submit: { ...PLAIN, sideEffect: true },
+  mail_search: { ...PLAIN, taints: true, source: "gmail" },
+  mail_organize_plan: { ...PLAIN, taints: true, source: "gmail" },
   // Lasting writes that outside text could have shaped: the owner confirms them in a tainted session.
   memory_write: { ...PLAIN, askWhenTainted: true },
   journal_append: { ...PLAIN, askWhenTainted: true },
@@ -46,9 +50,15 @@ function confirmText(name: string, args: unknown): string | undefined {
   }
 }
 
-export function makeClassifier(opts: { toolkits: readonly string[] }): Classifier {
+export function makeClassifier(opts: { toolkits: readonly string[]; mailPlans?: MailPlanStore }): Classifier {
   return ({ name, args, tool }) => {
     const refuseIn = EVENT_TOOLS.has(name) ? undefined : (["event"] as const);
+    if (name === "mail_organize_apply") {
+      const plan = opts.mailPlans?.get(field(args, "planId"));
+      const big = !plan || plan.messageIds.length > FREE_PLAN_SIZE;
+      const capabilities: Capability[] = big ? ["email.read", "plans.commit"] : ["email.read"];
+      return { ...PLAIN, capabilities, askUnlessOwnerTurn: true, ...(plan ? { approvalText: plan.summary } : {}), ...(refuseIn ? { refuseIn } : {}) };
+    }
     const base = name === "apps_execute" ? classifyAppCall(args, opts.toolkits) : { ...(ROWS[name] ?? PLAIN), capabilities: [...tool.spec.meta.capabilities] as Capability[] };
     const approvalText = confirmText(name, args);
     return { ...base, ...(approvalText ? { approvalText } : {}), ...(refuseIn ? { refuseIn } : {}) };
