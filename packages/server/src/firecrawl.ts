@@ -100,9 +100,10 @@ export function firecrawlTools(deps: FirecrawlDeps): RegisteredTool[] {
       prompt: Type.Optional(Type.String({ description: "What to pull out, e.g. 'each flight: airline, departure, arrival, stops, total price in INR'" })),
       schema: Type.Optional(Type.Record(Type.String(), Type.Unknown(), { description: "Optional JSON Schema for the fields; use with prompt" })),
       mobile: Type.Optional(Type.Boolean({ description: "Load the mobile version of the site" })),
+      country: Type.Optional(Type.String({ description: "ISO country to load the page from, for local prices; default IN" })),
     }),
     meta: { capabilities: ["web.read"], group: "web", describe: (a) => `firecrawl read ${str((a as Json).url)}` },
-    execute: async ({ url, prompt, schema, mobile }, _ctx, signal) => {
+    execute: async ({ url, prompt, schema, mobile, country }, _ctx, signal) => {
       let target: URL;
       try {
         target = new URL(url);
@@ -112,7 +113,7 @@ export function firecrawlTools(deps: FirecrawlDeps): RegisteredTool[] {
       if (target.protocol !== "https:" && target.protocol !== "http:") return fail(`Only http(s) pages: ${url}`);
       const extract = prompt || schema;
       const format: Json = { type: "json", ...(prompt ? { prompt } : {}), ...(schema ? { schema } : {}) };
-      const body: Json = { url: target.toString(), formats: extract ? [format] : ["markdown"], onlyMainContent: true, blockAds: true, removeBase64Images: true };
+      const body: Json = { url: target.toString(), formats: extract ? [format] : ["markdown"], onlyMainContent: true, blockAds: true, removeBase64Images: true, location: { country: (country ?? "IN").toUpperCase() } };
       if (mobile) body.mobile = true;
       const out = await call(deps, "/scrape", body, signal);
       if (!out.ok) return fail(out.reason);

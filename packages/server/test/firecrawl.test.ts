@@ -34,7 +34,7 @@ describe("firecrawl tools", () => {
   it("reads a page as markdown, or pulls fields with a prompt as JSON", async () => {
     const md = fake(200, { success: true, data: { markdown: "# Plan\n₹199 a month", metadata: { url: "https://netflix.com/in/plans", statusCode: 200 } } });
     const page = await md.run("firecrawl_read", { url: "https://netflix.com/in/plans" });
-    expect(md.sent()).toMatchObject({ url: "https://netflix.com/in/plans", formats: ["markdown"], onlyMainContent: true });
+    expect(md.sent()).toMatchObject({ url: "https://netflix.com/in/plans", formats: ["markdown"], onlyMainContent: true, location: { country: "IN" } });
     expect(page).toContain("₹199 a month");
     expect(page).toContain("netflix.com via firecrawl");
 
