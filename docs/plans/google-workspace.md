@@ -34,7 +34,7 @@ Tests alone are not sufficient verification. A PR is verified only when its unit
   - [ ] Kartik connects his Google account in Composio for the `gmail`, `googlecalendar` and `googlemeet` toolkits under user id `default`.
   - [ ] Kartik adds the Composio Tools connector in the Sprites dashboard. Set `PERIL_COMPOSIO_GATEWAY` to its gateway URL and `PERIL_COMPOSIO_TOOLKITS=gmail,googlecalendar,googlemeet`. Evidence is `bun run doctor` printing `ok` for Composio.
   - [ ] Set `PERIL_OWNER_EMAIL`, which is empty today. Follow-ups need it to tell Kartik's messages from other people's.
-  - [ ] Create a lab Google account, connect it in Composio under user id `peril-lab`, and subscribe it to three real newsletters. Every live lane runs against this account, never Kartik's mailbox.
+  - [x] Use `kartikyadavstand@gmail.com` for every live lane. Kartik set it aside for experiments on 2026-11-29, and it is the account connected under user id `default`.
   - [ ] Close row 5 of `docs/decisions.md` with one `GMAIL_FETCH_EMAILS` call through the gateway. Record the response shape, including whether each message carries `labelIds`.
 
 ### Spawn owners
@@ -67,11 +67,10 @@ Tests alone are not sufficient verification. A PR is verified only when its unit
 
 ### Boot recipe, for every live lane
 
-Each live lane runs in its own worktree at the PR head, on the Sprite, against the lab account. Drive through `deploy/sprite/lab.sh`, which GW1 adds.
+Each live lane runs at the PR head on the Sprite, against the experiment account. Drive through `deploy/sprite/lab.sh`, which GW1 adds. It runs one lab Peril on port 18080 with Photon and wake-ups off.
 
 - [ ] `git fetch origin <head-branch> && git checkout <head SHA>` in `~/peril-lab-<n>` on the Sprite.
 - [ ] Run `deploy/sprite/lab.sh start <n>`. It copies `steering/` and `skills/` into `~/.peril-lab-<n>/workspace/.kiro/`, then starts Peril on port `18000+10n` with Photon off, `PERIL_COMPOSIO_USER_ID=peril-lab`, and no cron-job gateway. Wait for `peril: listening` in its log.
-- [ ] Seed the lab mailbox with `deploy/sprite/lab.sh seed <fixture>`, which inserts the fixture's messages through the gateway and refuses any user id other than `peril-lab`.
 - [ ] Deliver input only with `deploy/sprite/lab.sh say <n> "<text>"`, which posts to `/dev/say` and prints the texts Peril sent. Answer an approval with `lab.sh say <n> yes`. Read-only diagnostics are `lab.sh audit <n>`, `lab.sh mailbox <query>` and `lab.sh calendar <day>`.
 - [ ] Save every transcript and screenshot to `/tmp/swarm-<pr-id>/worker-<n>/<slug>` and return the paths with the report.
 
@@ -500,7 +499,7 @@ The prototype ran today's classifier over every Gmail, Calendar and Meet slug in
 
 The live Sprite was read on 2026-11-29. `PERIL_COMPOSIO_GATEWAY` and `PERIL_OWNER_EMAIL` are empty, `~/.peril/secrets` has no `composio-webhook-secret`, and `PERIL_CRONJOB_GATEWAY` is the placeholder `<that-url>`. The cron-job connector itself exists in `gateway/list`. `gateway/list` answered with no auth header, which is the basis for the shell rule in GW1.
 
-These stay unproven until Composio is connected. Whether non-verbose `GMAIL_FETCH_EMAILS` returns `labelIds` for every message (the docs say labels are guaranteed). Whether `format=metadata` returns `List-Unsubscribe-Post` and `Authentication-Results`. Whether Composio triggers count against the 10,000 monthly calls. Whether Kartik's account gets a Meet link from `create_meeting_room`, which Composio's docs say fails over to no link on personal Gmail accounts.
+Composio was connected on 2026-11-29 and these were checked on the experiment account. Non-verbose `GMAIL_FETCH_EMAILS` returns `labelIds` on every message. `format=metadata` returns `List-Unsubscribe`, `List-Unsubscribe-Post` and `Authentication-Results` with `dkim=pass`. `create_meeting_room` attached a Meet link on this personal Gmail account. Whether Composio triggers count against the 10,000 monthly calls stays unproven until GW6. Google Contacts is out of scope, because Composio has no managed sign-in for it.
 
 ## Appendix B. Alternatives rejected
 
@@ -517,7 +516,7 @@ These stay unproven until Composio is connected. Whether non-verbose `GMAIL_FETC
 
 | Risk | PR | What the owner watches |
 | --- | --- | --- |
-| Personal Gmail gets no Meet link from a calendar event | GW4 | Lane 3. Fallback is `GOOGLEMEET_CREATE_MEET`. Transcripts and recordings need a paid Workspace edition, so meeting summaries are out of scope. |
+| A future account gets no Meet link from a calendar event, though the experiment account did | GW4 | Lane 3. Fallback is `GOOGLEMEET_CREATE_MEET`. Transcripts and recordings need a paid Workspace edition, so meeting summaries are out of scope. |
 | Unread is a noisy signal, since Kartik may mark mail read without opening it | GW3 | Lane 1. The approval lists every sender, so a wrong pick is visible before anything is sent. |
 | A one-click unsubscribe URL is chosen by the sender | GW3 | Lanes 8 and 2. DKIM must pass, and `net-guard` blocks private addresses. |
 | Removing the shell from deep sessions takes away scripted deep tasks | GW1 | Deep tasks that used the shell. A separate Unix user for Kiro with egress to the Sprites gateway blocked would give the shell back, and is a follow-up. |
@@ -528,11 +527,11 @@ Open decisions for Kartik. Each has a default that stands if he does not answer.
 
 | Decision | Default |
 | --- | --- |
-| Is his Google account personal Gmail or Workspace | Treat it as personal and use the Meet fallback |
+| Is his Google account personal Gmail or Workspace | Personal Gmail. Answered 2026-11-29 |
 | How many messages an owner-requested organize may touch with no approval | 25 |
 | Should Peril also track replies to email Kartik sends himself, through `GMAIL_EMAIL_SENT_TRIGGER` | Off. Only email Peril sends is tracked |
 | What makes a sender junk | At least 4 in 90 days, under 20 percent opened, never replied or starred |
-| Use a separate lab Google account for live lanes | Yes |
+| Use a separate lab Google account for live lanes | No. The connected account is the experiment account. Answered 2026-11-29 |
 | Remove the Kiro shell while Google is connected | Yes, until Kiro runs as its own Unix user |
 
 ## Appendix D. Links and reading list
