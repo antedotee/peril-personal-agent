@@ -240,6 +240,7 @@ export class Brain {
       fromPerilMcp: isPerilToolTitle(title, this.config.perilToolNames),
       appsConnected: this.config.appsConnected ?? false,
     });
+    if (verdict === "reject") process.stderr.write(`peril: refused Kiro tool "${title.slice(0, 80)}" kind=${String(p.toolCall?.kind)} session=${live?.kind ?? "unknown"}\n`);
     const wanted = verdict === "allow" ? "allow_once" : "reject_once";
     const option = p.options?.find((o) => o.kind === wanted) ?? p.options?.find((o) => o.kind.startsWith(verdict === "allow" ? "allow" : "reject"));
     return option ? { outcome: { outcome: "selected", optionId: option.optionId } } : { outcome: { outcome: "cancelled" } };
