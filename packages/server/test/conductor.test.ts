@@ -467,3 +467,15 @@ describe("Conductor, weekly review", () => {
     expect(base.line.texts()).toEqual([]);
   });
 });
+
+describe("Conductor, what Peril raises on its own", () => {
+  it("journals its own texts so the nightly review can learn from the answer, and not its replies", async () => {
+    const now = new Date("2026-12-01T06:00:00Z");
+    const { conductor } = setup({ now: () => now });
+    await conductor.say("Hotstar renews Friday at ₹1,499, cancel it?", "initiative");
+    await conductor.say("sure, done", "requested");
+    const journal = (conductor as unknown as { deps: { memory: MemoryStore } }).deps.memory.readJournal(now);
+    expect(journal).toContain("Peril texted first: Hotstar renews Friday");
+    expect(journal).not.toContain("sure, done");
+  });
+});

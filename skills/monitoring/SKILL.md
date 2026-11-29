@@ -11,8 +11,8 @@ Two tools, by cost:
 ## A news or topic brief
 
 1. Agree the topic, how often, and how long. Default: weekdays at the morning brief time, 3 items.
-2. `schedule_create` named after the topic, with a prompt like: "Topic brief: <topic>. firecrawl_search with recency day, limit 5. Send at most 3 items Kartik would care about, one line each with the source; skip anything already sent (check the journal). If nothing is new and worth it, reply NOTHING."
-3. After each run, `journal_append` the headlines you sent, so the next run does not repeat them.
+2. `schedule_create` named after the topic, with a prompt like: "Topic brief: <topic>. firecrawl_search with recency day, limit 5. Send at most 3 items Kartik would care about, one line each with the source; skip anything already sent (memory_search the journal). If nothing is new and worth it, reply NOTHING."
+3. Peril journals what each run sends, so the next run can check the journal with `memory_search` and skip repeats.
 
 ## Rules
 

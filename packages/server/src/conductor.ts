@@ -444,7 +444,11 @@ export class Conductor {
     }
     await this.text(text);
     audit.append({ kind: "outbound", conversationKey: OWNER_KEY, principal: "owner", detail: { chars: text.length, proactive } });
-    if (proactive === "initiative") this.deps.checkins?.sent(now);
+    if (proactive === "initiative") {
+      this.deps.checkins?.sent(now);
+      // What Peril raised on its own is the record the nightly review learns from; skills never need to journal it.
+      this.deps.memory.appendJournal(`Peril texted first: ${text.slice(0, 300)}`, now);
+    }
   }
 
   private async authNotice(): Promise<void> {
@@ -468,7 +472,7 @@ export class Conductor {
   // Deep work --------------------------------------------------------------------
 
   /** Hand a long job to a deep session and keep chatting. The result is texted when done. */
-  startDeepTask(opts: { brief: string; tainted: boolean }): string {
+  startDeepTask(opts: { brief: string; tainted: boolean; proactive?: Proactive }): string {
     const key = `task:${this.now().getTime().toString(36)}${++this.deepCounter}`;
     if (opts.tainted) this.deps.store.taint(key, "handed off from a session that read outside content");
     const startedAt = this.now().toISOString();
@@ -479,7 +483,7 @@ export class Conductor {
       kind: "deep",
       text: `${opts.brief}\n\nWhen done, reply with one short text for ${this.deps.owner.name}. Send any file you made with send_file first.`,
       ownerTurn: false,
-      proactive: "requested",
+      proactive: opts.proactive ?? "requested",
     })
       .then((result) => {
         const said = result.kind === "reply" ? cleanReply(result.text).bubbles.join(" ") : "";
@@ -607,7 +611,7 @@ export class Conductor {
     if (entry.name === "weekly-review") {
       // A goal review needs the strongest model, so it runs as a deep task, not a chat turn.
       const notes = this.deps.reviewNotes ? await this.deps.reviewNotes(this.now()).catch((e: unknown) => (this.logError("review notes", e), "")) : "";
-      this.startDeepTask({ brief: `[scheduled: weekly-review] ${prompt}${notes}`, tainted: false });
+      this.startDeepTask({ brief: `[scheduled: weekly-review] ${prompt}${notes}`, tainted: false, proactive: "initiative" });
       return;
     }
     if (entry.name === "nightly") {

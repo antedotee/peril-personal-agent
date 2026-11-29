@@ -38,7 +38,7 @@ If nothing needs him and the day is empty, reply NOTHING. Silence is a feature.
 
 ## After sending
 
-`journal_append` one line: what you flagged and what you offered. The nightly review learns from what he answered.
+Nothing to do. Peril journals the brief it sends, and the nightly review learns from what he answered.
 
 ## Change the time
 

@@ -15,7 +15,7 @@ Kartik's standing list lives in memory under `## Groceries`, one item per line w
 3. In the browser (skill `browser-errands`), search each item, pick the closest match by brand and size, and add it. Note anything out of stock and the substitute you chose.
 4. Text him the cart in one message before checkout: the total, the delivery slot, and the substitutes. "Cart on Blinkit is ₹1,186 for 9 items, arriving in 12 min. Toned milk swapped for Nandini, eggs out of stock. Pay now?"
 5. On his yes, go to checkout and call `browser_handover` with reason "Pay ₹1,186 on Blinkit". You never pay.
-6. `journal_append` what was ordered, so the next run knows.
+6. `ledger_add` kind `order` with the app, the total and the delivery day, and the items in the note, so the next run knows what was ordered.
 
 ## Weekly run
 

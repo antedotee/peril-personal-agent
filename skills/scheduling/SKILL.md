@@ -32,8 +32,7 @@ The reply arrives as an email event or Kartik forwards it.
 
 1. Create the real event with `calendar_book` with the guests. It adds a Google Meet link unless the meeting is in person (`meet: false`). This waits for Kartik's 👍.
 2. Remove the other holds with `calendar_cancel`. Holds you made with no guests go at once.
-3. `journal_append` one line: who, when, how it was agreed.
-4. Text Kartik one line: "Coffee with Rahul, Thu 3pm, invite sent."
+3. Text Kartik one line: "Coffee with Rahul, Thu 3pm, invite sent."
 ## Change, cancel, answer
 - Move or rename with `calendar_change`, cancel with `calendar_cancel`, both by the event id from `calendar_agenda`. With guests they wait for Kartik's 👍, and the runtime shows him the old and new time and who is told.
 - An event someone else organizes is declined, not cancelled: `calendar_respond` with `decline`.

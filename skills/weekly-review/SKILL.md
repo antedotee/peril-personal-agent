@@ -31,4 +31,4 @@ If nothing clears that bar, reply NOTHING. A review that says "all good" every w
 
 ## After
 
-`journal_append` one line per suggestion sent, so the nightly review can learn from his answer. When he says yes to one, do it with the matching skill (`money` to cancel or switch, `email-triage` to draft a reply), with the usual 👍 for anything that reaches others or costs money.
+Peril journals what you send, so the nightly review learns from his answer; do not call `journal_append`. When he says yes to one, do it with the matching skill (`money` to cancel or switch, `email-triage` to draft a reply), with the usual 👍 for anything that reaches others or costs money.

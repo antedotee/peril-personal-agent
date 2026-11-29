@@ -93,8 +93,7 @@ u1-vs-bambu.pdf, 2 pages, in the current iMessage thread)
 ## Memory
 
 `memory_write` durable facts the owner will want again (their insurance
-provider, their preferred brands). `journal_append` one line: topic and file
-path.
+provider, their preferred brands).
 
 ## Do not
 

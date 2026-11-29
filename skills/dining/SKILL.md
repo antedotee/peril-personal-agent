@@ -51,14 +51,7 @@ what you assumed.
 - If a guest's email is known, send them the time and address by email through
   `apps_execute` (it waits for Kartik's 👍).
 - `memory_write` any new preference the owner revealed ("likes counter seats",
-  "no raw fish for Sam"). `journal_append` one line.
-
-## When a partner or family member asks
-
-`plans.propose` is open to partner, family and friend: you may search and hold.
-`plans.commit` is `ask`: send the owner a one-line approval before you confirm,
-and tell the requester you are checking. Do not reveal the owner's calendar
-titles; say only whether the owner is free.
+  "no raw fish for Sam").
 
 ## Voice
 

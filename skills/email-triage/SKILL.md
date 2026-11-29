@@ -42,10 +42,8 @@ newsletters and two promos. Want drafts for Lena and the bookstore?
   then text the owner the full draft body, no markdown, and ask for a yes, a
   change, or a no.
 - Send only after a yes for that exact draft (`apps_execute` with slug `GMAIL_SEND_EMAIL` or the
-  reply tool). The yes must come in this conversation from the owner. A
-  standing grant such as "you can send replies to my family" is honoured only
-  when `trust_list` shows it.
-- After sending: tell the owner in one line, `journal_append`. Peril watches the
+  reply tool). The yes must come in this conversation from the owner.
+- After sending: tell the owner in one line. Peril watches the
   thread for 3 days on its own: a reply wakes you, and silence offers him a nudge.
 - "Follow up on this", "remind me if they don't answer": `mail_follow_up` with the
   thread id and the days. `mail_follow_up_list` shows what is watched,
