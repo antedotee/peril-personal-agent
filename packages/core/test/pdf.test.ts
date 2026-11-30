@@ -128,8 +128,8 @@ describe("renderMarkdownToPdf", () => {
     const pdf = await renderMarkdownToPdf(long, { title: "Long" });
     const pages = pdfPageCount(pdf);
     expect(pages).toBeGreaterThan(3);
-    // Fonts are the built-in Helvetica family; nothing was embedded.
-    expect(pdf.toString("latin1")).toContain("/BaseFont /Helvetica");
+    // Text is set in the bundled Noto Sans, embedded as a subset.
+    expect(pdf.toString("latin1")).toContain("NotoSans");
   });
 
   it("never throws on odd input", async () => {

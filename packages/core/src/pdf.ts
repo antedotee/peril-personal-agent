@@ -1,12 +1,37 @@
 // Adapted from open-instinct (https://github.com/mariagorskikh/open-instinct)
 // Copyright (c) 2026 Maria Gorskikh. MIT License, see NOTICE.
 /**
- * Markdown to PDF with pdfkit and the built-in Helvetica and Courier fonts.
+ * Markdown to PDF with pdfkit. Text is set in Noto Sans and Noto Sans Mono (packages/core/fonts,
+ * SIL Open Font License), registered under the Helvetica and Courier names the renderer uses,
+ * because pdfkit's built-in fonts have no ₹ and print it as a wrong glyph.
  * Covers what the agent writes: headings, paragraphs, lists, bold and italic,
  * links, code blocks and simple pipe tables. Odd markdown never throws; the
  * worst case is plain text in a PDF.
  */
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
 import PDFDocument from "pdfkit";
+
+const FONT_DIR = fileURLToPath(new URL("../fonts/", import.meta.url));
+const FONTS: Record<string, string> = {
+  Helvetica: "NotoSans-Regular.ttf",
+  "Helvetica-Bold": "NotoSans-Bold.ttf",
+  "Helvetica-Oblique": "NotoSans-Italic.ttf",
+  "Helvetica-BoldOblique": "NotoSans-BoldItalic.ttf",
+  Courier: "NotoSansMono-Regular.ttf",
+};
+
+const REGULAR = FONT_DIR + FONTS.Helvetica;
+
+/** Swap pdfkit's built-in fonts for the bundled Noto files; a missing file keeps the built-in one.
+ * The document must be built with `font: REGULAR`, or pdfkit caches its own Helvetica first. */
+function registerFonts(doc: PDFKit.PDFDocument): void {
+  for (const [name, file] of Object.entries(FONTS)) {
+    const full = FONT_DIR + file;
+    if (fs.existsSync(full)) doc.registerFont(name, full);
+  }
+  doc.font("Helvetica");
+}
 
 export interface PdfOptions {
   title?: string;
@@ -48,12 +73,13 @@ export async function renderMarkdownToPdf(markdown: string, opts: PdfOptions = {
     blocks = [{ kind: "paragraph", text: source }];
   }
   return new Promise<Buffer>((resolve, reject) => {
-    const doc = new PDFDocument({ size: "LETTER", margins: { top: PAGE_MARGIN, bottom: PAGE_MARGIN, left: PAGE_MARGIN, right: PAGE_MARGIN }, bufferPages: true, info: pdfInfo(opts) });
+    const doc = new PDFDocument({ size: "LETTER", margins: { top: PAGE_MARGIN, bottom: PAGE_MARGIN, left: PAGE_MARGIN, right: PAGE_MARGIN }, bufferPages: true, info: pdfInfo(opts), ...(fs.existsSync(REGULAR) ? { font: REGULAR } : {}) });
     const chunks: Buffer[] = [];
     doc.on("data", (c: Buffer) => chunks.push(c));
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
     try {
+      registerFonts(doc);
       renderTitle(doc, opts);
       for (const block of blocks) {
         try {
