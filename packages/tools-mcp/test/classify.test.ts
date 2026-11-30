@@ -25,3 +25,17 @@ describe("approval texts the owner reads", () => {
     expect(scheduleText({ prompt: "send me the top AI news", cron: "0 9 * * *", tz: "Asia/Kolkata" })).toBe('run "send me the top AI news" on the repeating schedule 0 9 * * * (Asia/Kolkata)');
   });
 });
+
+describe("email approvals", () => {
+  it("show the whole body the owner is approving, with its line breaks", async () => {
+    const { describeAppCall } = await import("../src/apps.js");
+    const body = "Hi, I'm Peril, Kartik's assistant. Kartik would like a 30 minute call with you next week. These times work for him (IST):\n1. Mon 7 Dec, 11:00am to 11:30am\n2. Tue 8 Dec, 3:00pm to 3:30pm\n3. Wed 9 Dec, 5:00pm to 5:30pm\n\n\nReply with the one that suits you.";
+    const text = describeAppCall({ slug: "GMAIL_SEND_EMAIL", arguments: { recipient_email: "a@example.com", subject: "30 min call next week?", body } });
+    expect(text).toContain("3. Wed 9 Dec, 5:00pm to 5:30pm\n\nReply with the one that suits you.");
+    expect(text).toContain("2. Tue 8 Dec");
+  });
+  it("caps a very long body and says how much is left out", async () => {
+    const { approvalBody } = await import("../src/apps.js");
+    expect(approvalBody("x".repeat(1600))).toEndWith("… (100 more characters)");
+  });
+});

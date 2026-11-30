@@ -158,8 +158,17 @@ export function describeAppCall(args: unknown): string {
   const id = a.event_id ?? a.message_id ?? a.thread_id ?? a.id;
   if (id) parts.push(`(id ${String(id)})`);
   const body = a.body ?? a.message_body ?? a.description ?? a.text;
-  if (body) parts.push(`saying: "${String(body).replace(/\s+/g, " ").slice(0, 160)}"`);
+  // The owner approves exactly what is sent, so the body is shown whole (up to a cap a text can hold).
+  if (body) parts.push(`saying: "${approvalBody(String(body))}"`);
   return parts.join(" ");
+}
+
+const BODY_CAP = 1500;
+
+/** An email body as the owner reads it in an approval: line breaks kept, runs of spaces and blank lines squeezed. */
+export function approvalBody(body: string): string {
+  const text = body.replace(/\r\n?/g, "\n").replace(/[ \t]+/g, " ").replace(/ *\n */g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  return text.length > BODY_CAP ? `${text.slice(0, BODY_CAP)}… (${text.length - BODY_CAP} more characters)` : text;
 }
 
 const ADD_WORDS: Readonly<Record<string, string>> = { UNREAD: "mark unread", STARRED: "star", IMPORTANT: "mark important", INBOX: "move to inbox", TRASH: "move to trash", SPAM: "mark as spam" };
