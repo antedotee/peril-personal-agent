@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Maria Gorskikh. MIT License, see NOTICE.
 import { describe, expect, it } from "bun:test";
 import { DEFAULT_PERSONA } from "../src/persona.js";
-import { PROMPT_SOURCES, buildSystemPrompt, describePromptLayers, wrapUntrusted, type PromptInput } from "../src/prompt.js";
+import { PROMPT_SOURCES, buildSystemPrompt, describePromptLayers, upcomingDays, wrapUntrusted, type PromptInput } from "../src/prompt.js";
 import type { Approval } from "../src/types.js";
 import { principalOf, testConfig } from "./helpers.js";
 
@@ -168,5 +168,17 @@ describe("staff principal card", () => {
     expect(p).toContain("Tier: staff");
     expect(p).toContain("teammate");
     expect(p).toContain("still need your owner's yes");
+  });
+});
+
+describe("upcoming days in the Now section", () => {
+  it("names real weekdays from today, with the year on the first day and on 1 Jan", () => {
+    const list = upcomingDays(new Date("2026-11-30T05:00:00Z"), "Asia/Kolkata", 40);
+    expect(list.startsWith("Mon 30 Nov 2026, Tue 1 Dec, ")).toBe(true);
+    expect(list).toContain("Sun 20 Dec, Mon 21 Dec, Tue 22 Dec, Wed 23 Dec");
+    expect(list).toContain("Fri 1 Jan 2027");
+  });
+  it("tells the model a yearless date is never in the past", () => {
+    expect(buildSystemPrompt(input())).toContain("A date with no year is the next one on or after today");
   });
 });

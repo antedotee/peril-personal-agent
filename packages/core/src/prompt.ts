@@ -313,7 +313,22 @@ function longTaskSection(channel: Channel): string {
 function timeSection({ now, config }: PromptInput): string {
   const tz = config.owner.timezone || "UTC";
   const local = formatLocal(now, tz);
-  return `# Now\n${local} (${tz}). ISO: ${now.toISOString()}. Interpret relative dates in this timezone.`;
+  return `# Now\n${local} (${tz}). ISO: ${now.toISOString()}. Interpret relative dates in this timezone. A date with no year is the next one on or after today, never one in the past. Take weekdays from this list instead of working them out: ${upcomingDays(now, tz, 60)}.`;
+}
+
+/** "Mon 30 Nov 2026, Tue 1 Dec, ..." for the next `count` days; the year appears on the first day and each 1 Jan. */
+export function upcomingDays(now: Date, tz: string, count: number): string {
+  const days: string[] = [];
+  for (let i = 0; i < count; i++) {
+    const d = new Date(now.getTime() + i * 86_400_000);
+    const withYear = i === 0 || new Intl.DateTimeFormat("en-CA", { timeZone: tz, day: "2-digit", month: "2-digit" }).format(d) === "01-01";
+    try {
+      days.push(new Intl.DateTimeFormat("en-GB", { timeZone: tz, weekday: "short", day: "numeric", month: "short", ...(withYear ? { year: "numeric" } : {}) }).format(d).replace(",", ""));
+    } catch {
+      days.push(d.toISOString().slice(0, 10));
+    }
+  }
+  return days.join(", ");
 }
 
 function formatLocal(date: Date, tz: string): string {
