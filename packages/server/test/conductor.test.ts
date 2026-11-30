@@ -490,3 +490,11 @@ describe("Conductor, what Peril raises on its own", () => {
     expect(journal).not.toContain("sure, done");
   });
 });
+
+describe("doneText", () => {
+  it("drops the email body the owner already approved and keeps who and what", async () => {
+    const { doneText } = await import("../src/conductor.js");
+    expect(doneText('gmail send email to a@b.in "30 minute call next week?" saying: "Hi,\nI\'m Peril. These times are free:\n1. Mon 7 Dec"')).toBe('gmail send email to a@b.in "30 minute call next week?"');
+    expect(doneText(`remind you "${"word ".repeat(80)}" at Mon 21 Dec`).endsWith("…")).toBe(true);
+  });
+});

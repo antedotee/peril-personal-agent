@@ -78,6 +78,14 @@ type UrgentPending = { text: string; at: string };
 type UrgentQueue = UrgentPending[];
 /** A scheduled prompt that starts with this is texted as is, with no model call. */
 export const SAY_PREFIX = "say:";
+
+/** The confirmation after a 👍: the action without the body the owner just read, cut at a word if still long. */
+export function doneText(summary: string): string {
+  const head = summary.split(' saying: "')[0]!.trim();
+  if (head.length <= 300) return head;
+  const cut = head.slice(0, 300);
+  return `${cut.slice(0, Math.max(cut.lastIndexOf(" "), 200))}…`;
+}
 const AUTH_NOTICE_KEY = "auth-notice-at";
 const AUTH_NOTICE_EVERY_MS = 60 * 60 * 1000;
 
@@ -235,8 +243,8 @@ export class Conductor {
       const detail = result.content.map((c) => (c.type === "text" ? c.text : "")).join(" ").slice(0, 300);
       this.note(call.scope, `Owner approved and Peril ran: ${approval.summary}. Result: ${detail}`);
       const firstLine = detail.split("\n")[0] ?? "";
-      const done = OWN_REPORT_TOOLS.has(call.name) && firstLine ? firstLine : approval.summary;
-      await this.text(result.isError ? `couldn't do it: ${detail.slice(0, 160)}` : `done ✅ ${done.slice(0, 300)}`);
+      const done = OWN_REPORT_TOOLS.has(call.name) && firstLine ? firstLine : doneText(approval.summary);
+      await this.text(result.isError ? `couldn't do it: ${detail.slice(0, 160)}` : `done ✅ ${done}`);
       return;
     }
     const key = approval.conversationKey;
