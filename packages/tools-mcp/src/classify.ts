@@ -3,7 +3,7 @@ import { classifyAppCall } from "./apps.js";
 import { FREE_PLAN_SIZE } from "./mail.js";
 import type { MailPlanStore } from "./mail-plans.js";
 import type { UnsubPlanStore } from "./unsubscribe.js";
-import type { CalendarStore } from "./calendar.js";
+import { whenText, type CalendarStore } from "./calendar.js";
 import type { CallTraits, Classifier } from "./guard.js";
 
 type Row = Omit<CallTraits, "capabilities">;
@@ -51,9 +51,9 @@ function confirmText(name: string, args: unknown): string | undefined {
     case "journal_append":
       return `add to the journal: "${field(args, "text")}"`;
     case "schedule_create":
-      return `schedule "${field(args, "prompt")}" ${field(args, "cron") ? `on cron ${field(args, "cron")}` : `at ${field(args, "at")}`}${field(args, "tz") ? ` (${field(args, "tz")})` : ""}`;
+      return scheduleText(args);
     case "watcher_create":
-      return `watch ${field(args, "spec")} every ${field(args, "everyMinutes")} min`;
+      return watchText(args);
     case "mail_follow_up":
       return `follow up on email thread ${field(args, "threadId")} in ${field(args, "days") || "3"} days${field(args, "note") ? ` (${field(args, "note")})` : ""}`;
     case "browser_submit":
@@ -61,6 +61,38 @@ function confirmText(name: string, args: unknown): string | undefined {
     default:
       return undefined;
   }
+}
+
+const SAY = "say:";
+
+/** `remind you "pay the bill" at Mon 30 Nov, 10:00am IST`; any other prompt is shown in full as a job to run. */
+export function scheduleText(args: unknown): string {
+  const prompt = field(args, "prompt");
+  const tz = field(args, "tz") || "Asia/Kolkata";
+  const what = prompt.startsWith(SAY) ? `remind you "${prompt.slice(SAY.length).trim()}"` : `run "${prompt}"`;
+  const cron = field(args, "cron");
+  if (cron) return `${what} on the repeating schedule ${cron} (${tz})`;
+  const at = field(args, "at");
+  return `${what} at ${at ? whenText(at, "", tz, tz === "Asia/Kolkata" ? "IST" : tz) : "(no time given)"}`;
+}
+
+const OPS: Record<string, string> = { lt: "drops below", gt: "goes above", eq: "equals", contains: "shows", changed: "changes" };
+
+/** `watch "BLR-Goa fares" on www.google.com and text you when it drops below 3500, every 3 hours`. */
+export function watchText(args: unknown): string {
+  const a = (typeof args === "object" && args !== null ? args : {}) as { description?: unknown; spec?: { url?: unknown; condition?: { op?: unknown; value?: unknown } }; everyMinutes?: unknown };
+  const url = String(a.spec?.url ?? "");
+  let host = url;
+  try {
+    host = new URL(url).host;
+  } catch {}
+  const op = String(a.spec?.condition?.op ?? "changed");
+  const value = a.spec?.condition?.value;
+  const when = op === "changed" ? "it changes" : `it ${OPS[op] ?? op} ${value === undefined ? "" : String(value)}`.trim();
+  const minutes = Number(a.everyMinutes);
+  const every = !Number.isFinite(minutes) ? "" : minutes % 60 === 0 ? `, every ${minutes / 60 === 1 ? "hour" : `${minutes / 60} hours`}` : `, every ${minutes} min`;
+  const label = String(a.description ?? "").trim();
+  return `watch ${label ? `"${label}" on ` : ""}${host || "(no page given)"} and text you when ${when}${every}`;
 }
 
 export function makeClassifier(opts: { toolkits: readonly string[]; mailPlans?: MailPlanStore; unsubPlans?: UnsubPlanStore; calendar?: CalendarStore }): Classifier {
